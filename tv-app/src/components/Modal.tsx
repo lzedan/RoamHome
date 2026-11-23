@@ -14,11 +14,13 @@ const keyboardClearance = 40
 export function Modal({
   children,
   className = '',
+  layerClassName = '',
   labelledBy,
   onClose,
 }: {
   children: ReactNode
   className?: string
+  layerClassName?: string
   labelledBy: string
   onClose: () => void
 }) {
@@ -71,7 +73,7 @@ export function Modal({
 
   return (
     <div
-      className="modal-overlay"
+      className={`modal-overlay ${layerClassName}`}
       data-nav-layer=""
       ref={layerRef}
       onMouseDown={(event) => {

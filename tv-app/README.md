@@ -35,7 +35,9 @@ npm run tizen:deploy     # all three
 - **Event rail.** Only the current card is a focus stop. Left and Right step the rail itself, so the focused card stays in the leftmost slot, and the rail wraps in both directions.
 - **Modals.** Focus is trapped inside the open modal and starts on its main action. Back closes it and returns focus to whatever opened it.
 - **Display name field.** The field stays read-only while focus passes over it, so the TV keyboard doesn't pop up. OK starts editing, and Done, Back, Up, or Down ends it. While the keyboard is open, the app stays at full size and the Display Settings panel slides up to keep the field above the keyboard.
+- **HDMI inputs.** Each connected input gets a tile. It opens the picture beside a slim bar, and Back or the bar's close button returns to roam. After 10 seconds the picture fills the screen under a translucent bar, and after 10 more the bar fades out. The first arrow, OK or Back after that only brings the bar back.
 - **Back on the home screen** exits the app, per Samsung's guidelines.
+- **Display Settings** (name, accent, clock format, app shortcuts) are saved on the device and restored at launch. Installing a new build clears them.
 - **Focus rings** appear only when the remote is in use. Pointer input gets the prototype's hover styles instead.
 
 ### Compatibility

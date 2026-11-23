@@ -121,6 +121,13 @@ body {
   background: #17241f;
 }
 
+/*
+ * The photo and its scrims, on a composited layer of their own. The TV rasterizes on the
+ * CPU, and without this the whole 1920x1080 page is one layer: every focus change
+ * repainted the photo and gradients under it, ~600 ms per remote press. As its own layer
+ * the backdrop is painted once. The scrims share it rather than taking a second
+ * full-screen layer.
+ */
 .home::before {
   position: absolute;
   z-index: -3;
@@ -129,24 +136,15 @@ body {
   bottom: 0;
   left: 0;
   content: '';
-  background-image: var(--hero-image);
-  background-position: center 42%;
-  background-size: cover;
-  transform: scale(1.01);
-}
-
-.home::after {
-  position: absolute;
-  z-index: -2;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  content: '';
-  background:
+  background-image:
     linear-gradient(90deg, rgb(7 17 15 / 70%) 0%, rgb(7 17 15 / 32%) 46%, rgb(7 17 15 / 10%) 65%),
     linear-gradient(0deg, rgb(7 17 15 / 82%) 0%, rgb(7 17 15 / 43%) 28%, transparent 50%),
-    linear-gradient(180deg, rgb(7 17 15 / 26%) 0%, transparent 24%);
+    linear-gradient(180deg, rgb(7 17 15 / 26%) 0%, transparent 24%),
+    var(--hero-image);
+  background-position: 0 0, 0 0, 0 0, center 42%;
+  background-size: auto, auto, auto, cover;
+  transform: scale(1.01);
+  will-change: transform;
 }
 
 .topbar {
@@ -404,6 +402,8 @@ h1 {
   -webkit-mask-image: linear-gradient(90deg, transparent, black var(--page-pad), black calc(100% - var(--page-pad)), transparent);
   mask-image: linear-gradient(90deg, transparent, black var(--page-pad), black calc(100% - var(--page-pad)), transparent);
   transition: opacity 220ms ease, filter 220ms ease;
+  /* Focus changes repaint this strip only (see .home::before). */
+  will-change: transform;
 }
 
 .pinned-apps::-webkit-scrollbar {
@@ -438,6 +438,11 @@ h1 {
   font-weight: 600;
   cursor: pointer;
   transition: color 180ms ease, background 180ms ease, border-color 180ms ease, transform 180ms ease;
+  /*
+   * Kept composited: otherwise each lift promotes the tile for 180 ms and then folds it
+   * back, repainting the strip twice per press.
+   */
+  will-change: transform;
 }
 
 .app-shortcut:hover {
@@ -469,13 +474,14 @@ h1 {
   height: 2.6rem;
 }
 
+/* Sized to carry the same weight as the full-bleed device icons beside them. */
 .app-shortcut .app-icon .brand-app-logo {
-  width: 58%;
-  height: 58%;
+  width: 80%;
+  height: 80%;
 }
 
 .app-shortcut .app-icon .brand-app-logo-disney {
-  width: 76%;
+  width: 88%;
 }
 
 .app-more {
@@ -1244,6 +1250,8 @@ h1 {
   font-weight: 600;
   cursor: pointer;
   transition: background 180ms ease, transform 180ms ease;
+  /* Kept composited, like .app-shortcut: ~300 ms per press in the grid without it. */
+  will-change: transform;
 }
 
 .pin-indicator {
@@ -1435,7 +1443,9 @@ h1 {
   display: grid;
   width: 3.1rem;
   height: 3.1rem;
+  position: relative;
   place-items: center;
+  overflow: hidden;
   border-radius: 0.9rem;
   font-size: 1.45rem;
 }
@@ -1450,6 +1460,49 @@ h1 {
 .app-netflix { background: #090909; }
 .app-spotify { background: #101b16; }
 .app-hdmi { background: #455653; }
+.app-prime { background: #1a242f; }
+.app-youtube-dark { background: #212121; }
+.app-youtube-red { background: #e62117; }
+.app-internet { background: #5a4fcf; }
+.app-tubi { background: #7408ff; }
+
+/*
+ * Device icons are full-bleed artwork with their own background, square or 512x423. They
+ * cover the tile and its rounded corners mask them; in the wide carousel tile that crops
+ * some of the icon's top and bottom padding.
+ */
+.app-icon-image {
+  /* Out of the grid flow: as a grid item its row would grow to the image's height. */
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* No device icon or drawn logo: a letter in the small launcher icon, the name on a tile. */
+.app-wordmark {
+  display: none;
+  padding: 0 0.9rem;
+  font: 700 1.5rem/1.05 'Manrope', sans-serif;
+  letter-spacing: -0.03em;
+  text-align: center;
+}
+
+.app-shortcut .app-glyph {
+  display: none;
+}
+
+.app-shortcut .app-wordmark {
+  display: block;
+}
+
+.app-empty {
+  margin: 0.4rem 0 1.4rem;
+  color: rgb(255 255 255 / 62%);
+  font-size: 1rem;
+}
 
 .app-tile .brand-app-logo {
   width: 72%;
@@ -1467,6 +1520,164 @@ h1 {
   bottom: 0.45rem;
   color: rgb(255 255 255 / 42%);
   font-size: 0.58rem;
+}
+
+/*
+ * A TV input (InputViewer.tsx). The TV draws the picture behind the page, so while it is
+ * open everything else goes see-through. The photo layer only fades, which keeps it
+ * rasterized for the way back.
+ */
+[data-input-open],
+[data-input-open] body,
+[data-input-open] .home {
+  background: transparent;
+}
+
+[data-input-open] .home::before {
+  opacity: 0;
+}
+
+[data-input-open] .home > :not(.input-layer) {
+  visibility: hidden;
+}
+
+.input-layer {
+  padding: 0;
+  background: transparent;
+  backdrop-filter: none;
+}
+
+.input-viewer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1920px;
+  height: 1080px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  animation: none;
+}
+
+.input-stage {
+  --input-ease: cubic-bezier(0.33, 1, 0.68, 1);
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+
+/* Framed, the 16:9 picture leaves 27px above and below it. */
+.input-stage::before,
+.input-stage::after {
+  position: absolute;
+  left: 0;
+  width: 1920px;
+  height: 27px;
+  content: '';
+  background: #000;
+  transition: opacity 700ms var(--input-ease);
+  will-change: opacity;
+}
+
+.input-stage::before {
+  top: 0;
+}
+
+.input-stage::after {
+  bottom: 0;
+}
+
+.input-viewer:not(.is-framed) .input-stage::before,
+.input-viewer:not(.is-framed) .input-stage::after {
+  opacity: 0;
+}
+
+/* Only measured: where the picture goes while framed. */
+.input-picture {
+  position: absolute;
+  top: 27px;
+  left: 96px;
+  width: 1824px;
+  height: 1026px;
+}
+
+.input-bar {
+  display: flex;
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  width: 96px;
+  height: 1080px;
+  padding: 27px 0 32px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  transition: opacity 700ms var(--input-ease);
+  will-change: opacity;
+}
+
+/* The bar's fill, apart from its controls, so it can thin out while they stay solid. */
+.input-bar::before {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  content: '';
+  background: #000;
+  transition: opacity 700ms var(--input-ease);
+  will-change: opacity;
+}
+
+.input-viewer:not(.is-framed) .input-bar::before {
+  opacity: 0.55;
+}
+
+.input-viewer.is-clear .input-bar {
+  opacity: 0;
+}
+
+.input-name {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  /* Reads bottom to top. */
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+
+/* A desktop browser has no picture; this stands in for it and follows the stages. */
+.input-stand-in {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: #000;
+}
+
+.input-stand-in::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1920px;
+  height: 1080px;
+  content: '';
+  background: linear-gradient(135deg, #5f7a72, #1d2b27 60%, #0f1714);
+  transform-origin: 0 0;
+  transition: transform 700ms var(--input-ease);
+}
+
+.input-viewer.is-framed .input-stand-in::before {
+  transform: translate(96px, 27px) scale(0.95);
 }
 
 /* The pre-blurred photo behind modals in lite effects mode (ModalBackdrop.tsx). */

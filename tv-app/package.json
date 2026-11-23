@@ -10,8 +10,10 @@
     "build:tizen": "tsc --noEmit && vite build --mode tizen",
     "preview": "vite preview",
     "tizen:package": "npm run build:tizen && node scripts/tizen.mjs package",
+    "tizen:probe": "node scripts/probe-apps.mjs",
     "tizen:install": "node scripts/tizen.mjs install",
     "tizen:run": "node scripts/tizen.mjs run",
+    "tizen:debug": "node scripts/tizen.mjs debug",
     "tizen:deploy": "npm run tizen:package && node scripts/tizen.mjs install && node scripts/tizen.mjs run"
   },
   "dependencies": {

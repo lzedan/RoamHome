@@ -1,14 +1,19 @@
 import { useEffect, useState } from 'react'
+import type { LaunchableApp } from './apps'
 import { AllEventsModal } from './components/AllEventsModal'
 import { AppLauncher } from './components/AppLauncher'
 import { EventModal } from './components/EventModal'
 import { EventRail } from './components/EventRail'
 import { HeroDetails, PinnedApps, TimePanel } from './components/HomeSections'
 import { ArrowIcon, SearchIcon } from './components/icons'
+import { InputViewer } from './components/InputViewer'
 import { ModalBackdrop } from './components/ModalBackdrop'
 import { SettingsModal } from './components/SettingsModal'
 import { accentOptions, events, heroImage, type AccentId, type Event } from './data'
-import { platform } from './platform'
+import { recordLaunch } from './launchHistory'
+import { platform, type DeviceInput } from './platform'
+import { loadSettings, saveSettings } from './settings'
+import { useDeviceApps } from './tv/useDeviceApps'
 import { useRemoteNavigation } from './tv/useRemoteNavigation'
 
 // How long the remote can sit untouched before the home screen lets go of focus.
@@ -43,13 +48,31 @@ function useCurrentMinute() {
 export default function App() {
   const now = useCurrentMinute()
   const [openModal, setOpenModal] = useState<'apps' | 'settings' | 'all-events' | null>(null)
-  const [showPinnedApps, setShowPinnedApps] = useState(true)
-  const [userName, setUserName] = useState('ALEX')
-  const [accentId, setAccentId] = useState<AccentId>('honey')
-  const [use24Hour, setUse24Hour] = useState(true)
+  const [saved] = useState(loadSettings)
+  const [showPinnedApps, setShowPinnedApps] = useState(saved.showPinnedApps)
+  const [userName, setUserName] = useState(saved.userName)
+  const [accentId, setAccentId] = useState<AccentId>(saved.accentId)
+  const [use24Hour, setUse24Hour] = useState(saved.use24Hour)
   const [selectedEvent, setSelectedEvent] = useState<Event | null>(null)
+  const [openInput, setOpenInput] = useState<DeviceInput | null>(null)
+  const { apps, launch } = useDeviceApps()
 
   useRemoteNavigation({ onExit: platform.exit, idleMs })
+
+  useEffect(() => {
+    saveSettings({ showPinnedApps, userName, accentId, use24Hour })
+  }, [showPinnedApps, userName, accentId, use24Hour])
+
+  const overlayOpen = Boolean(openModal || selectedEvent || openInput)
+
+  const openApp = (app: LaunchableApp) => {
+    if (!app.input) {
+      launch(app)
+      return
+    }
+    recordLaunch(app.key)
+    setOpenInput(app.input)
+  }
 
   const accent = accentOptions.find((option) => option.id === accentId) ?? accentOptions[0]
 
@@ -102,7 +125,9 @@ export default function App() {
         <div className="apps-time-row">
           {showPinnedApps ? (
             <PinnedApps
-              disabled={Boolean(openModal || selectedEvent)}
+              apps={apps}
+              disabled={overlayOpen}
+              onLaunch={openApp}
               onMoreApps={() => setOpenModal('apps')}
             />
           ) : (
@@ -120,14 +145,16 @@ export default function App() {
         </div>
         <EventRail
           events={events}
-          blocked={Boolean(selectedEvent || openModal)}
+          blocked={overlayOpen}
           isNavDefault={!showPinnedApps}
           onOpenEvent={setSelectedEvent}
         />
       </section>
 
       {platform.effects === 'lite' && <ModalBackdrop src={heroImage} visible={Boolean(openModal || selectedEvent)} />}
-      {openModal === 'apps' && <AppLauncher onClose={() => setOpenModal(null)} />}
+      {openModal === 'apps' && (
+        <AppLauncher apps={apps} onClose={() => setOpenModal(null)} onLaunch={openApp} />
+      )}
       {openModal === 'all-events' && (
         <AllEventsModal
           onClose={() => setOpenModal(null)}
@@ -151,6 +178,8 @@ export default function App() {
           onUse24HourChange={setUse24Hour}
         />
       )}
+      {/* Last, so it is the topmost layer when opened from the app drawer. */}
+      {openInput && <InputViewer input={openInput} onClose={() => setOpenInput(null)} />}
     </main>
   )
 }

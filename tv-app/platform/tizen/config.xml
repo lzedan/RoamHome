@@ -9,5 +9,10 @@
    <tizen:application id="G95LvKtsxm.Roam" package="G95LvKtsxm" required_version="6.5"></tizen:application>
    <tizen:metadata key="http://tizen.org/metadata/app_ui_type/base_screen_resolution" value="extensive"></tizen:metadata>
    <tizen:profile name="tv-samsung"></tizen:profile>
-   <!-- No privileges and no <access> origins: Candidate 0 makes no network requests. -->
+   <!-- Candidate 1: list and launch the device's own apps. Still no <access> origins,
+        because nothing here makes a network request. -->
+   <tizen:privilege name="http://tizen.org/privilege/application.info"></tizen:privilege>
+   <tizen:privilege name="http://tizen.org/privilege/application.launch"></tizen:privilege>
+   <!-- Shows an input (HDMI) in a window inside the app. -->
+   <tizen:privilege name="http://tizen.org/privilege/tv.window"></tizen:privilege>
 </widget>

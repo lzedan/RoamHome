@@ -5,7 +5,7 @@
 //   TIZEN_TOOLS  folder holding `sdb` and `tizen-core/tz` (default: VS Code extension's)
 //   TIZEN_TV     device address as host:port (default: 192.168.0.10:26101)
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, readdirSync } from 'node:fs'
+import { copyFileSync, existsSync, readdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -55,6 +55,23 @@ const commands = {
 
   run() {
     run(tz, ['run', '-w', projectDir, '-e', tv])
+  },
+
+  // Relaunches with the Web Inspector on and forwards its port, for DevTools and CDP.
+  // `tz run -d` can't do this: it derives the app id from the folder name. The app must
+  // not already be running, or the debug launch hangs.
+  debug() {
+    const appId = /<tizen:application id="([^"]+)"/.exec(readFileSync(join(projectDir, 'config.xml'), 'utf8'))[1]
+    const target = ['-s', tv, 'shell', '0']
+    spawnSync(sdb, [...target, 'kill', appId.split('.')[0]], { stdio: 'ignore' })
+    const launched = spawnSync(sdb, [...target, 'debug', appId], { encoding: 'utf8', timeout: 60_000 })
+    const port = /port: (\d+)/.exec(launched.stdout ?? '')?.[1]
+    if (!port) {
+      console.error(`Debug launch gave no port:\n${launched.stdout ?? ''}${launched.stderr ?? ''}`)
+      process.exit(1)
+    }
+    run(sdb, ['-s', tv, 'forward', `tcp:${port}`, `tcp:${port}`])
+    console.log(`\nDevTools: http://localhost:${port}  (CDP targets at /json/list)`)
   },
 }
 

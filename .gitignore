@@ -28,3 +28,4 @@ vite.config.*.timestamp-*
 # AGENTS.md is intentionally tracked.
 CLAUDE.md
 /ROADMAP.md
+/docs/

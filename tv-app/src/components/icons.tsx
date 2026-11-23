@@ -97,7 +97,8 @@ export function PinIcon(props: IconProps) {
 
 export type AppLogoName = 'youtube' | 'disney' | 'netflix' | 'spotify' | 'hdmi'
 
-export function AppLogo({ name }: { name: AppLogoName }) {
+/** `number` is drawn on the HDMI logo's screen. */
+export function AppLogo({ name, number }: { name: AppLogoName; number?: number }) {
   if (name === 'youtube') {
     return (
       <svg className="brand-app-logo" viewBox="0 0 48 48" aria-hidden="true">
@@ -141,7 +142,7 @@ export function AppLogo({ name }: { name: AppLogoName }) {
     <svg className="brand-app-logo" viewBox="0 0 48 48" aria-hidden="true">
       <path d="M8 13h32v22H8z" fill="none" stroke="white" strokeLinejoin="round" strokeWidth="2.5" />
       <path d="M16 35v4M32 35v4M13 39h22" stroke="white" strokeLinecap="round" strokeWidth="2.5" />
-      <text x="24" y="29" fill="white" fontFamily="Manrope, sans-serif" fontSize="15" fontWeight="700" textAnchor="middle">3</text>
+      <text x="24" y="29" fill="white" fontFamily="Manrope, sans-serif" fontSize="15" fontWeight="700" textAnchor="middle">{number}</text>
     </svg>
   )
 }

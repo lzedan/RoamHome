@@ -1,13 +1,21 @@
-import { pinnedApps } from '../data'
-import { AppLogo, CloudSunIcon, GridIcon, LocationIcon } from './icons'
+import type { LaunchableApp } from '../apps'
+import { featuredLimit } from '../apps'
+import { AppIcon } from './AppIcon'
+import { CloudSunIcon, GridIcon, LocationIcon } from './icons'
 
 export function PinnedApps({
+  apps,
   disabled,
+  onLaunch,
   onMoreApps,
 }: {
+  apps: LaunchableApp[] | null
   disabled: boolean
+  onLaunch: (app: LaunchableApp) => void
   onMoreApps: () => void
 }) {
+  const featured = apps ? apps.slice(0, featuredLimit) : []
+
   return (
     <nav
       className={`pinned-apps${disabled ? ' is-disabled' : ''}`}
@@ -15,9 +23,16 @@ export function PinnedApps({
       aria-hidden={disabled || undefined}
     >
       <div className="pinned-app-track">
-        {pinnedApps.map((app, index) => (
-          <button className="app-shortcut" data-nav-default={index === 0 ? '' : undefined} disabled={disabled} key={app.name} type="button">
-            <span className={`app-icon ${app.color}`} aria-hidden="true"><AppLogo name={app.icon} /></span>
+        {featured.map((app, index) => (
+          <button
+            className="app-shortcut"
+            data-nav-default={index === 0 ? '' : undefined}
+            disabled={disabled}
+            key={app.key}
+            onClick={() => onLaunch(app)}
+            type="button"
+          >
+            <AppIcon app={app} />
             <span>{app.name}</span>
           </button>
         ))}

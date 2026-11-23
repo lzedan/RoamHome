@@ -200,22 +200,6 @@ export const monthNames: Record<string, string> = {
   DEC: 'December',
 }
 
-export const pinnedApps = [
-  { name: 'YouTube', color: 'app-youtube', icon: 'youtube' },
-  { name: 'Disney+', color: 'app-disney', icon: 'disney' },
-  { name: 'Netflix', color: 'app-netflix', icon: 'netflix' },
-  { name: 'Spotify', color: 'app-spotify', icon: 'spotify' },
-  { name: 'HDMI 3', color: 'app-hdmi', icon: 'hdmi' },
-] as const
-
-export const additionalApps = [
-  { name: 'News', color: 'app-coral', glyph: 'N' },
-  { name: 'Maps', color: 'app-blue', glyph: '⌖' },
-  { name: 'Transport', color: 'app-slate', glyph: '→' },
-  { name: 'Concierge', color: 'app-gold', glyph: 'C' },
-  { name: 'TV', color: 'app-sky', glyph: '▭' },
-]
-
 export const accentOptions = [
   { id: 'honey', name: 'Honey', color: '#f4c96b', rgb: '244 201 107' },
   { id: 'terracotta', name: 'Terracotta', color: '#df9675', rgb: '223 150 117' },
