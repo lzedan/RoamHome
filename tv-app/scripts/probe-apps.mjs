@@ -5,7 +5,7 @@
 //
 // Environment overrides are the same as scripts/tizen.mjs:
 //   TIZEN_TOOLS  folder holding `sdb` (default: VS Code extension's)
-//   TIZEN_TV     device address as host:port (default: 192.168.0.10:26101)
+//   TIZEN_TV     device address as host:port (default: 192.168.0.22:26101)
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -13,7 +13,7 @@ import { join, resolve } from 'node:path'
 
 const tools = process.env.TIZEN_TOOLS ?? join(homedir(), '.tizen-extension-platform/server/sdktools/data/tools')
 const sdb = join(tools, 'sdb')
-const tv = process.env.TIZEN_TV ?? '192.168.0.10:26101'
+const tv = process.env.TIZEN_TV ?? '192.168.0.22:26101'
 const outputPath = resolve('dist/device-apps.json')
 
 if (!existsSync(sdb)) {

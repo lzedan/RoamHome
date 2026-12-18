@@ -1,3 +1,4 @@
+import { X } from 'lucide-react'
 import { accentOptions, type AccentId } from '../data'
 import { Modal } from './Modal'
 import { RemoteTextField } from './RemoteTextField'
@@ -31,7 +32,7 @@ export function SettingsModal({
           <h2 id="settings-title">Display Settings</h2>
         </div>
         <button className="close-button" type="button" onClick={onClose} aria-label="Close settings">
-          <span aria-hidden="true">×</span>
+          <X aria-hidden="true" size={26} />
         </button>
       </div>
       <div className="setting-row">

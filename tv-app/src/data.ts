@@ -14,6 +14,8 @@ import sternGrove from './assets/events/stern-grove.jpg'
 export { heroImage }
 
 export type Event = {
+  /** Set on events added in this session (AddEventForm); the mock events have none. */
+  id?: string
   date: string
   month: string
   label: string
@@ -21,6 +23,7 @@ export type Event = {
   place: string
   time: string
   description: string
+  url?: string
   image?: {
     src: string
     alt: string
@@ -179,11 +182,21 @@ const augustEvents: Event[] = [
   },
 ]
 
-export const eventMonths = [
+export type EventMonth = {
+  name: string
+  year: number
+  monthIndex: number
+  events: Event[]
+}
+
+export const eventMonths: EventMonth[] = [
   { name: 'June', year: 2025, monthIndex: 5, events: juneEvents },
   { name: 'July', year: 2025, monthIndex: 6, events },
   { name: 'August', year: 2025, monthIndex: 7, events: augustEvents },
 ]
+
+/** Orders and identifies months across years. */
+export const monthKey = (month: Pick<EventMonth, 'year' | 'monthIndex'>) => month.year * 12 + month.monthIndex
 
 export const monthNames: Record<string, string> = {
   JAN: 'January',

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { X } from 'lucide-react'
 import { platform, type DeviceInput, type Rect } from '../platform'
 import { getRemoteKey } from '../tv/keys'
 import { Modal } from './Modal'
@@ -42,6 +43,9 @@ export function InputViewer({ input, onClose }: { input: DeviceInput; onClose: (
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
   const [shown, setShown] = useState(false)
+  // Whether the port's device is on. Unknown until the set answers, and only shown as off
+  // once it has said so, so a working input doesn't flash the message.
+  const [live, setLive] = useState<boolean | null>(null)
   const [stage, setStage] = useState<Stage>('framed')
   const stageRef = useRef(stage)
   stageRef.current = stage
@@ -84,12 +88,20 @@ export function InputViewer({ input, onClose }: { input: DeviceInput; onClose: (
     }
   }, [input])
 
-  // Each stage hands over to the next after a while; the last one waits for a key.
+  useEffect(() => platform.watchInputSignal(input, setLive), [input])
+
+  // A device switched off mid-watch brings the frame and bar back, with the message.
   useEffect(() => {
-    if (!shown || stage === 'clear') return
+    if (live === false) setStage('framed')
+  }, [live])
+
+  // Each stage hands over to the next after a while; the last one waits for a key. With
+  // the device off there's nothing to recede for, so the bar and its message stay.
+  useEffect(() => {
+    if (!shown || stage === 'clear' || live === false) return
     const timer = window.setTimeout(() => setStage(stage === 'framed' ? 'full' : 'clear'), stageMs)
     return () => window.clearTimeout(timer)
-  }, [shown, stage])
+  }, [shown, stage, live])
 
   // Framed or full screen. The set takes 100–200 ms to place the picture, so the move is
   // a handful of steps. Each aims for where the move should be when that call lands, and
@@ -158,6 +170,12 @@ export function InputViewer({ input, onClose }: { input: DeviceInput; onClose: (
       <div className="input-stage" ref={viewerRef}>
         {platform.name === 'browser' && <div className="input-stand-in" aria-hidden="true" />}
         <div className="input-picture" ref={pictureRef} />
+        {live === false && (
+          <div className="input-waiting" role="status">
+            <p className="input-waiting-title">Waiting for {input.name}</p>
+            <p>If a device is plugged in, turn it on and its picture will appear.</p>
+          </div>
+        )}
         <div className="input-bar">
           <button
             className="close-button"
@@ -166,7 +184,7 @@ export function InputViewer({ input, onClose }: { input: DeviceInput; onClose: (
             onClick={onClose}
             aria-label={`Close ${input.name}`}
           >
-            <span aria-hidden="true">×</span>
+            <X aria-hidden="true" size={26} />
           </button>
           <h2 className="input-name" id="input-viewer-title">{input.name}</h2>
         </div>

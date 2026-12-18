@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import heroImage from './assets/point-reyes.jpg'
 
 type IconProps = { size?: number; className?: string }
@@ -148,6 +148,8 @@ function AppLogo({ name }: { name: AppLogoName }) {
 }
 
 type Event = {
+  id?: string
+  url?: string
   date: string
   month: string
   label: string
@@ -380,24 +382,65 @@ function getGreeting(date: Date) {
 function Modal({
   children,
   className = '',
+  clock,
   labelledBy,
+  manageFocus = false,
   onClose,
 }: {
   children: ReactNode
   className?: string
+  clock?: ReactNode
   labelledBy: string
+  manageFocus?: boolean
   onClose: () => void
 }) {
+  const dialogRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!manageFocus) return
+    const previous = document.activeElement
+    const dialog = dialogRef.current
+    const initial = dialog?.querySelector<HTMLElement>('[data-initial-focus]')
+      ?? dialog?.querySelector<HTMLElement>('.close-button')
+    initial?.focus()
+
+    return () => {
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus()
+    }
+  }, [manageFocus])
+
   return (
     <div
-      className="modal-overlay"
+      className={`modal-overlay${clock ? ' [--modal-bottom-inset:max(var(--page-pad),calc(6.5rem_+_30px_+_env(safe-area-inset-bottom)))] pb-[var(--modal-bottom-inset)]!' : ''}`}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
     >
-      <div className={`modal-surface ${className}`} role="dialog" aria-modal="true" aria-labelledby={labelledBy}>
+      <div
+        ref={dialogRef}
+        className={`modal-surface ${className}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={labelledBy}
+        onKeyDown={(event) => {
+          if (!manageFocus || event.key !== 'Tab') return
+          const controls = event.currentTarget.querySelectorAll<HTMLElement>(
+            'button:not(:disabled):not([tabindex="-1"]), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]',
+          )
+          const first = controls[0]
+          const last = controls[controls.length - 1]
+          if (event.shiftKey && document.activeElement === first && last) {
+            event.preventDefault()
+            last.focus()
+          } else if (!event.shiftKey && document.activeElement === last && first) {
+            event.preventDefault()
+            first.focus()
+          }
+        }}
+      >
         {children}
       </div>
+      {clock}
     </div>
   )
 }
@@ -434,6 +477,208 @@ function AppLauncher({ onClose }: { onClose: () => void }) {
             </button>
           ))}
         </div>
+    </Modal>
+  )
+}
+
+const searchTabs = [
+  { id: 'events', label: 'Events', placeholder: 'Search events…' },
+  { id: 'apps', label: 'Apps', placeholder: 'Search apps…' },
+  { id: 'files', label: 'Files', placeholder: 'Search files…' },
+] as const
+
+const searchableApps = [
+  ...pinnedApps,
+  ...[...additionalApps].sort((a, b) => a.name.localeCompare(b.name, 'en')),
+]
+const searchableFiles = [
+  { name: 'point-reyes.jpg', description: 'Point Reyes photo by Daniel J. Schwarz', src: heroImage },
+]
+
+function SearchResultText({ title, description }: { title: string; description: string }) {
+  return (
+    <span className="min-w-0 flex-1 wrap-break-word">
+      <strong className="block font-['Manrope',sans-serif] text-base leading-tight">{title}</strong>
+      <span className="mt-1 block text-sm text-[#c9d5cf]">{description}</span>
+    </span>
+  )
+}
+
+const searchRow = 'flex min-h-17 w-full items-center gap-3 rounded-xl border border-white/15 bg-white/5 px-3 py-2.5 text-left sm:gap-4 sm:px-4'
+const searchRowAction = `${searchRow} cursor-pointer hover:border-[var(--accent)] hover:bg-white/10 focus-visible:-outline-offset-3!`
+
+function SearchModal({
+  clock,
+  months,
+  showPinnedApps,
+  onClose,
+  onSelectEvent,
+}: {
+  clock: ReactNode
+  months: typeof eventMonths
+  showPinnedApps: boolean
+  onClose: () => void
+  onSelectEvent: (event: Event) => void
+}) {
+  const [selectedTab, setTab] = useState<(typeof searchTabs)[number]['id']>(showPinnedApps ? 'apps' : 'events')
+  const tabs = showPinnedApps ? searchTabs : searchTabs.filter(({ id }) => id !== 'apps')
+  const tab = !showPinnedApps && selectedTab === 'apps' ? 'events' : selectedTab
+  const [query, setQuery] = useState('')
+  const inputRef = useRef<HTMLInputElement>(null)
+  const inputId = 'home-search-input'
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const matches = (...fields: string[]) => {
+    const text = fields.join(' ').toLowerCase()
+    return terms.every((term) => text.includes(term))
+  }
+  const appResults = searchableApps.filter((app) =>
+    matches(app.name, 'icon' in app ? 'Pinned shortcut' : 'App'),
+  )
+  const eventResults = months.flatMap(({ name, year, events }) =>
+    events.map((event) => ({ event, date: `${name} ${Number(event.date)}, ${year}` })),
+  ).filter(({ event, date }) =>
+    matches(event.title, event.place, event.label, event.description, date),
+  )
+  const fileResults = searchableFiles.filter((file) => matches(file.name, file.description, 'JPEG image'))
+  const resultCount = { apps: appResults.length, events: eventResults.length, files: fileResults.length }[tab]
+
+  return (
+    <Modal
+      className="settings-modal w-[min(58rem,calc(100vw_-_2_*_var(--page-pad)))]! max-w-none! max-h-[calc(100dvh_-_var(--page-pad)_-_var(--modal-bottom-inset))] overflow-y-auto"
+      clock={clock}
+      labelledBy="search-title"
+      onClose={onClose}
+      manageFocus
+    >
+      <div className="modal-heading mb-4! gap-4">
+        <h2 id="search-title">Search</h2>
+        <button className="close-button shrink-0" type="button" onClick={onClose} aria-label="Close search">
+          <span aria-hidden="true">×</span>
+        </button>
+      </div>
+
+      <div className="flex min-h-15 items-center gap-3 rounded-2xl border border-white/25 bg-[#101c18] px-3 focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent)] sm:px-4">
+        <SearchIcon className="shrink-0 text-[var(--accent)]" />
+        <label className="sr-only" htmlFor={inputId}>Search {tab}</label>
+        <input
+          autoComplete="off"
+          className="min-h-14 min-w-0 flex-1 appearance-none text-lg text-white outline-none placeholder:text-[#c9d5cf] [&::-webkit-search-cancel-button]:hidden"
+          data-initial-focus
+          id={inputId}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder={searchTabs.find(({ id }) => id === tab)?.placeholder}
+          ref={inputRef}
+          type="search"
+          value={query}
+        />
+        {query && (
+          <button
+            aria-label="Clear search"
+            className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-2xl hover:bg-white/10"
+            onClick={() => {
+              setQuery('')
+              inputRef.current?.focus()
+            }}
+            type="button"
+          >
+            <span aria-hidden="true">×</span>
+          </button>
+        )}
+      </div>
+
+      <div
+        aria-label="Search categories"
+        className={`mt-4 grid ${showPinnedApps ? 'grid-cols-3' : 'grid-cols-2'} gap-1 rounded-full border border-white/15 bg-[#101c18] p-1 sm:gap-2`}
+        role="tablist"
+        onKeyDown={(event) => {
+          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+          const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button'))
+          const current = buttons.indexOf(event.target as HTMLButtonElement)
+          if (current === -1) return
+          event.preventDefault()
+          const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
+            : (current + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length
+          buttons[next]?.focus()
+          buttons[next]?.click()
+        }}
+      >
+        {tabs.map(({ id, label }) => (
+          <button
+            aria-controls={`search-panel-${id}`}
+            aria-selected={tab === id}
+            className="min-h-11 min-w-0 cursor-pointer rounded-full px-1 text-sm font-semibold text-[#e1ebe5] hover:bg-white/10 aria-selected:bg-[var(--accent)] aria-selected:text-[#13201b] aria-selected:hover:bg-[var(--accent)]"
+            id={`search-tab-${id}`}
+            key={id}
+            onClick={() => setTab(id)}
+            role="tab"
+            tabIndex={tab === id ? 0 : -1}
+            type="button"
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <p className="my-3 text-sm text-[#c9d5cf]" role="status">
+        {resultCount} {tab === 'files' ? (resultCount === 1 ? 'file' : 'files') :
+          tab === 'apps' ? (resultCount === 1 ? 'app' : 'apps') : (resultCount === 1 ? 'event' : 'events')}
+      </p>
+      {tabs.map(({ id }) => (
+        <div
+          aria-labelledby={`search-tab-${id}`}
+          className="h-[min(21rem,42dvh)] overflow-y-auto overscroll-contain rounded-xl p-1 [scrollbar-gutter:stable] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent)]"
+          hidden={tab !== id}
+          id={`search-panel-${id}`}
+          key={id}
+          role="tabpanel"
+          tabIndex={tab === id ? 0 : -1}
+        >
+          {tab === id && (
+            resultCount === 0 ? (
+              <div className="grid min-h-28 content-center gap-1 rounded-xl border border-dashed border-white/25 px-3 py-4 text-center">
+                <p className="font-semibold">No matching {id}</p>
+                <p className="text-sm text-[#c9d5cf]">Try a different search term.</p>
+              </div>
+            ) : (
+              <ul className="grid grid-cols-1 gap-2">
+                {id === 'apps' && appResults.map((app) => (
+                  <li className={searchRow} key={app.name}>
+                    <span className={`app-icon shrink-0 [&_.brand-app-logo]:w-8 [&_.brand-app-logo-disney]:w-10 ${app.color}`} aria-hidden="true">
+                      {'icon' in app ? <AppLogo name={app.icon} /> : app.glyph}
+                    </span>
+                    <SearchResultText title={app.name} description={'icon' in app ? 'Pinned shortcut' : 'App'} />
+                  </li>
+                ))}
+                {id === 'events' && eventResults.map(({ event, date }) => (
+                  <li key={event.id ?? event.title}>
+                    <button className={searchRowAction} onClick={() => onSelectEvent(event)} type="button">
+                      <span className="grid size-12 shrink-0 place-content-center rounded-xl bg-[rgb(var(--accent-rgb)/0.13)] text-center text-[var(--accent)]" aria-hidden="true">
+                        <strong className="text-lg leading-tight">{Number(event.date)}</strong>
+                        <span className="text-xs leading-tight tracking-wide">{event.month}</span>
+                      </span>
+                      <SearchResultText title={event.title} description={`${date} · ${event.place}`} />
+                      <ArrowIcon className="shrink-0 text-[var(--accent)]" size={19} />
+                    </button>
+                  </li>
+                ))}
+                {id === 'files' && fileResults.map((file) => (
+                  <li key={file.name}>
+                    <a className={searchRowAction} href={file.src} target="_blank" rel="noreferrer" aria-label={`Open ${file.name} in a new tab`}>
+                      <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-[rgb(var(--accent-rgb)/0.13)] text-[var(--accent)]">
+                        <Icon size={22}>
+                          <path d="M6 3h8l4 4v14H6zM14 3v5h4M9 13h6m-6 4h6" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round" />
+                        </Icon>
+                      </span>
+                      <SearchResultText title={file.name} description={file.description} />
+                      <ArrowIcon className="shrink-0 text-[var(--accent)]" size={19} />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )
+          )}
+        </div>
+      ))}
     </Modal>
   )
 }
@@ -584,10 +829,10 @@ function HeroDetails({ className = '' }: { className?: string }) {
 }
 
 function EventModal({ event, onClose }: { event: Event; onClose: () => void }) {
-  const titleId = `event-${event.title.toLowerCase().replaceAll(' ', '-')}`
+  const titleId = `event-${event.id ?? event.title.toLowerCase().replace(/ /g, '-')}`
 
   return (
-    <Modal className="event-modal" labelledBy={titleId} onClose={onClose}>
+    <Modal className="event-modal" labelledBy={titleId} onClose={onClose} manageFocus>
       <div className="event-modal-media">
         {event.image && <img src={event.image.src} alt={event.image.alt} />}
         <div className="event-modal-shade" />
@@ -602,7 +847,7 @@ function EventModal({ event, onClose }: { event: Event; onClose: () => void }) {
       <div className="event-modal-content">
         <span className="event-label">{event.label}</span>
         <h2 id={titleId}>{event.title}</h2>
-        <p className="event-modal-description">{event.description}</p>
+        {event.description && <p className="event-modal-description whitespace-pre-wrap wrap-anywhere">{event.description}</p>}
         <dl className="event-detail-grid">
           <div>
             <dt>Where</dt>
@@ -613,28 +858,163 @@ function EventModal({ event, onClose }: { event: Event; onClose: () => void }) {
             <dd>{monthNames[event.month] ?? event.month} {event.date} · {event.time}</dd>
           </div>
         </dl>
-        <div className="event-modal-actions">
-          <button className="event-primary-action" type="button">More Info</button>
-          <button className="event-secondary-action" type="button">
-            Get directions <ArrowIcon size={19} />
-          </button>
-        </div>
+        {event.id ? (
+          event.url && <div className="event-modal-actions">
+            <a className="event-primary-action" href={event.url} target="_blank" rel="noreferrer">
+              Open event link <ArrowIcon size={19} />
+            </a>
+          </div>
+        ) : (
+          <div className="event-modal-actions">
+            <button className="event-primary-action" type="button">More Info</button>
+            <button className="event-secondary-action" type="button">
+              Get directions <ArrowIcon size={19} />
+            </button>
+          </div>
+        )}
       </div>
     </Modal>
   )
 }
 
+const eventCalendars = ['Personal', 'Work', 'Family']
+const eventFieldColumns = [
+  [
+    { name: 'title', label: 'Name', type: 'text', placeholder: 'Give your event a name', required: true, maxLength: 100 },
+    { name: 'start', label: 'Start time', type: 'datetime-local', required: true },
+    { name: 'end', label: 'End time', type: 'datetime-local' },
+    { name: 'place', label: 'Location', type: 'text', placeholder: 'Add a place', maxLength: 160 },
+  ],
+  [
+    { name: 'calendar', label: 'Calendar', type: 'select' },
+    { name: 'url', label: 'URL', type: 'url', placeholder: 'https://example.com', maxLength: 2048 },
+    { name: 'notes', label: 'Notes', type: 'textarea', placeholder: 'Add any details', maxLength: 2000 },
+  ],
+]
+
+type EventMonth = (typeof eventMonths)[number]
+const monthKey = (month: Pick<EventMonth, 'year' | 'monthIndex'>) => month.year * 12 + month.monthIndex
+
+function AddEventForm({
+  use24Hour,
+  onSave,
+}: {
+  use24Hour: boolean
+  onSave: (event: Event, month: EventMonth) => void
+}) {
+  const [error, setError] = useState('')
+  const titleRef = useRef<HTMLInputElement>(null)
+  const fieldClass = 'block min-h-11 w-full min-w-0 bg-transparent text-base text-white placeholder:text-[#b8c8bf] focus:outline-none'
+
+  useEffect(() => {
+    titleRef.current?.focus()
+  }, [])
+
+  function handleSubmit(submission: FormEvent<HTMLFormElement>) {
+    submission.preventDefault()
+    const form = submission.currentTarget
+    const values = new FormData(form)
+    const value = (name: string) => String(values.get(name) ?? '').trim()
+    const reject = (name: string, message: string) => {
+      setError(message)
+      const input = form.elements.namedItem(name)
+      if (input instanceof HTMLElement) input.focus()
+    }
+    const title = value('title')
+    const start = new Date(value('start'))
+    const end = value('end') ? new Date(value('end')) : null
+    const url = value('url')
+    if (!title) return reject('title', 'Enter an event name.')
+    if (!Number.isFinite(start.getTime())) return reject('start', 'Enter a valid start date and time.')
+    if (end && (!Number.isFinite(end.getTime()) || end <= start)) {
+      return reject('end', 'End time must be after start time.')
+    }
+    if (url && !/^https?:\/\//i.test(url)) return reject('url', 'Enter a URL starting with https:// or http://.')
+
+    const name = new Intl.DateTimeFormat('en-US', { month: 'long' }).format(start)
+    const endDay = end && end.toDateString() !== start.toDateString()
+      ? `${new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(end)}, `
+      : ''
+    onSave({
+      id: crypto.randomUUID(),
+      title,
+      date: String(start.getDate()).padStart(2, '0'),
+      month: name.slice(0, 3).toUpperCase(),
+      label: value('calendar'),
+      place: value('place') || 'Location not set',
+      time: `${formatTime(start, use24Hour)}${end ? ` – ${endDay}${formatTime(end, use24Hour)}` : ''}`,
+      description: value('notes'),
+      url: url || undefined,
+    }, { name, year: start.getFullYear(), monthIndex: start.getMonth(), events: [] })
+  }
+
+  return (
+    <form className="monthly-events-body [color-scheme:dark]" onSubmit={handleSubmit} onChange={() => setError('')}>
+      <div className="mx-auto grid max-w-5xl gap-4">
+        <div className="grid gap-2.5 sm:grid-cols-2 sm:gap-4">
+          {eventFieldColumns.map((fields) => (
+            <div className="flex min-w-0 flex-col gap-2.5" key={fields[0].name}>
+              {fields.map(({ name, label, type, placeholder, required, maxLength }) => (
+                <label className={`flex min-w-0 flex-col rounded-[1.25rem] border border-white/20 bg-[#101c18] px-4 pt-2 focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent)]${type === 'textarea' ? ' flex-1' : ''}`} key={name}>
+                  <span className="text-sm font-semibold text-[#e1ebe5]">
+                    {label}{required && <span className="ml-1 text-[var(--accent)]" aria-hidden="true">*</span>}
+                  </span>
+                  {type === 'select' ? (
+                    <select className={`${fieldClass} cursor-pointer`} name={name}>
+                      {eventCalendars.map((calendar) => <option key={calendar} value={calendar}>{calendar}</option>)}
+                    </select>
+                  ) : type === 'textarea' ? (
+                    <textarea className={`${fieldClass} flex-1 resize-y py-2 sm:resize-none`} maxLength={maxLength} name={name} placeholder={placeholder} rows={2} />
+                  ) : (
+                    <input className={fieldClass} maxLength={maxLength} name={name} placeholder={placeholder} ref={name === 'title' ? titleRef : undefined} required={required} type={type} />
+                  )}
+                </label>
+              ))}
+            </div>
+          ))}
+        </div>
+        <div className="flex flex-col items-center gap-3 text-center">
+          {error && <p className="text-sm text-[#ffd1c7]" role="alert">{error}</p>}
+          <p className="text-sm text-[#c9d5cf]">Added events are kept for this session only.</p>
+          <button className="event-primary-action focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white" type="submit">Add Event</button>
+        </div>
+      </div>
+    </form>
+  )
+}
+
 function AllEventsModal({
+  clock,
+  months,
+  use24Hour,
   onClose,
+  onAddEvent,
   onSelectEvent,
 }: {
+  clock: ReactNode
+  months: EventMonth[]
+  use24Hour: boolean
   onClose: () => void
+  onAddEvent: (event: Event, month: EventMonth) => void
   onSelectEvent: (event: Event) => void
 }) {
-  const [monthPosition, setMonthPosition] = useState(1)
-  const month = eventMonths[monthPosition]
+  const [selectedMonth, setSelectedMonth] = useState(monthKey(eventMonths[1]))
+  const [isAdding, setIsAdding] = useState(false)
+  const [notice, setNotice] = useState('')
+  const agendaTitle = useRef<HTMLHeadingElement>(null)
+  const addButton = useRef<HTMLButtonElement>(null)
+  const returnFocus = useRef<'title' | 'button' | null>(null)
+  const monthPosition = months.findIndex((month) => monthKey(month) === selectedMonth)
+  const month = months[monthPosition]
   const [featuredEvent, ...agendaEvents] = month.events
   const monthTitle = `${month.name} ${month.year}`
+
+  useEffect(() => {
+    if (isAdding) return
+    if (returnFocus.current === 'button') addButton.current?.focus()
+    if (returnFocus.current === 'title') agendaTitle.current?.focus()
+    returnFocus.current = null
+  }, [isAdding])
 
   const formatAgendaDate = (event: Event) =>
     new Intl.DateTimeFormat('en-US', {
@@ -644,11 +1024,44 @@ function AllEventsModal({
     }).format(new Date(month.year, month.monthIndex, Number(event.date)))
 
   return (
-    <Modal className="monthly-events-modal" labelledBy="monthly-events-title" onClose={onClose}>
+    <Modal
+      className="monthly-events-modal max-h-[calc(100dvh_-_var(--page-pad)_-_var(--modal-bottom-inset))]!"
+      clock={clock}
+      labelledBy="monthly-events-title"
+      onClose={onClose}
+      manageFocus
+    >
+      {isAdding ? (
+        <>
+          <div className="monthly-events-header justify-start! gap-3! sm:gap-5!">
+            <button
+              className="previous-month inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 text-sm font-semibold text-white hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--accent)] sm:px-4"
+              type="button"
+              aria-label="Back to All Events"
+              onClick={() => {
+                returnFocus.current = 'button'
+                setIsAdding(false)
+              }}
+            >
+              <ArrowIcon size={20} />
+              Back
+            </button>
+            <h2 className="text-[clamp(1.5rem,2.4vw,2.5rem)]! font-medium!" id="monthly-events-title">Add Event</h2>
+          </div>
+          <AddEventForm use24Hour={use24Hour} onSave={(event, targetMonth) => {
+            onAddEvent(event, targetMonth)
+            setSelectedMonth(monthKey(targetMonth))
+            setNotice(`Added ${event.title}.`)
+            returnFocus.current = 'title'
+            setIsAdding(false)
+          }} />
+        </>
+      ) : (
+      <>
       <div className="monthly-events-header">
         <div>
           <span className="eyebrow">EVENTS NEAR YOU</span>
-          <h2 id="monthly-events-title" aria-live="polite">{monthTitle}</h2>
+          <h2 id="monthly-events-title" aria-live="polite" ref={agendaTitle} tabIndex={-1}>{monthTitle}</h2>
         </div>
         <div className="month-controls" aria-label="Choose a month">
           <button
@@ -656,16 +1069,16 @@ function AllEventsModal({
             type="button"
             disabled={monthPosition === 0}
             aria-label="Previous month"
-            onClick={() => setMonthPosition((position) => Math.max(0, position - 1))}
+            onClick={() => { setSelectedMonth(monthKey(months[monthPosition - 1])); setNotice('') }}
           >
             <ArrowIcon size={20} />
           </button>
           <button
             className="month-button"
             type="button"
-            disabled={monthPosition === eventMonths.length - 1}
+            disabled={monthPosition === months.length - 1}
             aria-label="Next month"
-            onClick={() => setMonthPosition((position) => Math.min(eventMonths.length - 1, position + 1))}
+            onClick={() => { setSelectedMonth(monthKey(months[monthPosition + 1])); setNotice('') }}
           >
             <ArrowIcon size={20} />
           </button>
@@ -676,6 +1089,7 @@ function AllEventsModal({
       </div>
 
       <div className="monthly-events-body">
+        {notice && <p className="mb-4 text-sm text-[var(--accent)]" role="status">{notice}</p>}
         <p className="agenda-section-label">Up Next</p>
         <article
           className="featured-month-event"
@@ -698,12 +1112,12 @@ function AllEventsModal({
           </span>
           <div className="featured-month-copy">
             <span className="event-label">{featuredEvent.label}</span>
-            <h3>{featuredEvent.title}</h3>
+            <h3 className="wrap-anywhere">{featuredEvent.title}</h3>
             <p>{featuredEvent.place} · {featuredEvent.time}</p>
           </div>
         </article>
 
-        <p className="agenda-section-label later-events-label">Later This Month</p>
+        {agendaEvents.length > 0 && <p className="agenda-section-label later-events-label">Later This Month</p>}
         <div className="monthly-agenda">
           {agendaEvents.map((event) => (
             <article
@@ -711,7 +1125,7 @@ function AllEventsModal({
               role="button"
               tabIndex={0}
               aria-label={`View details for ${event.title}`}
-              key={event.title}
+              key={event.id ?? event.title}
               onClick={() => onSelectEvent(event)}
               onKeyDown={(keyboardEvent) => {
                 if (keyboardEvent.key === 'Enter' || keyboardEvent.key === ' ') {
@@ -721,7 +1135,7 @@ function AllEventsModal({
               }}
             >
               {event.image && <img src={event.image.src} alt="" />}
-              <div className="agenda-event-copy">
+              <div className={`agenda-event-copy${event.image ? '' : ' left-0!'}`}>
                 <time dateTime={`${month.year}-${String(month.monthIndex + 1).padStart(2, '0')}-${event.date}`}>
                   {formatAgendaDate(event)}
                 </time>
@@ -732,8 +1146,13 @@ function AllEventsModal({
             </article>
           ))}
         </div>
-        <button className="add-event-button" type="button">+ Add Event</button>
+        <button className="add-event-button" type="button" ref={addButton} onClick={() => {
+          setNotice('')
+          setIsAdding(true)
+        }}>+ Add Event</button>
       </div>
+      </>
+      )}
     </Modal>
   )
 }
@@ -798,12 +1217,13 @@ function EventCard({
 
 export default function App() {
   const [now, setNow] = useState(() => new Date())
-  const [openModal, setOpenModal] = useState<'apps' | 'settings' | 'all-events' | null>(null)
+  const [openModal, setOpenModal] = useState<'apps' | 'settings' | 'all-events' | 'search' | null>(null)
   const [showPinnedApps, setShowPinnedApps] = useState(true)
   const [userName, setUserName] = useState('ALEX')
   const [accentId, setAccentId] = useState<AccentId>('honey')
   const [use24Hour, setUse24Hour] = useState(true)
   const [selectedEvent, setSelectedEvent] = useState<Event | null>(null)
+  const [months, setMonths] = useState(eventMonths)
   const [activeEvent, setActiveEvent] = useState(0)
   const [trackPosition, setTrackPosition] = useState(0)
   const [isTrackResetting, setIsTrackResetting] = useState(false)
@@ -843,6 +1263,26 @@ export default function App() {
   }
 
   const accent = accentOptions.find((option) => option.id === accentId) ?? accentOptions[0]
+  const addEvent = (event: Event, target: EventMonth) => {
+    const key = monthKey(target)
+    setMonths((current) => {
+      if (!current.some((month) => monthKey(month) === key)) {
+        return [...current, { ...target, events: [event] }].sort((a, b) => monthKey(a) - monthKey(b))
+      }
+      return current.map((month) => monthKey(month) === key
+        ? { ...month, events: [...month.events, event].sort((a, b) => Number(a.date) - Number(b.date)) }
+        : month)
+    })
+  }
+  const time = formatTime(now, use24Hour)
+  const modalClock = (
+    <time
+      className="pointer-events-none absolute right-[max(var(--page-pad),env(safe-area-inset-right))] bottom-[calc(0.75rem_+_env(safe-area-inset-bottom))] mt-[30px] mb-[30px] rounded-[15px] border-none bg-[#101c18]/50 px-7.5 py-3.75 font-['Manrope',sans-serif] text-[40px]/[3.125rem] font-normal text-white tabular-nums"
+      dateTime={now.toISOString()}
+    >
+      <span className="sr-only">Current time: </span>{time}
+    </time>
+  )
 
   return (
     <main
@@ -878,6 +1318,12 @@ export default function App() {
             className="icon-button"
             type="button"
             aria-label="Search"
+            aria-expanded={openModal === 'search'}
+            aria-haspopup="dialog"
+            onClick={(event) => {
+              event.currentTarget.focus()
+              setOpenModal('search')
+            }}
             style={{ width: '3.4rem', height: '3.4rem', minWidth: '3.4rem', minHeight: '3.4rem', padding: 0, transform: 'translateY(0.25rem)' }}
           >
             <SearchIcon size={25} />
@@ -908,7 +1354,7 @@ export default function App() {
             <HeroDetails className="relocated-hero" />
           )}
           <aside className="time-panel" aria-label="Current time, date, location, and weather">
-            <time className="clock" dateTime={now.toISOString()}>{formatTime(now, use24Hour)}</time>
+            <time className="clock" dateTime={now.toISOString()}>{time}</time>
             <span className="time-date" style={{ fontSize: '25px', height: '40px' }}>{new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric' }).format(now)}</span>
             <div className="time-context">
               <span style={{ fontSize: '29px' }}><CloudSunIcon size={20} /> 18° &nbsp; Mostly sunny</span>
@@ -919,7 +1365,10 @@ export default function App() {
           <div>
             <h2 id="events-title">Happening Near You</h2>
           </div>
-          <button className="text-button" type="button" onClick={() => setOpenModal('all-events')}>
+          <button className="text-button" type="button" onClick={(event) => {
+            event.currentTarget.focus()
+            setOpenModal('all-events')
+          }}>
             View All <ArrowIcon size={19} />
           </button>
         </div>
@@ -970,9 +1419,25 @@ export default function App() {
       </section>
 
       {openModal === 'apps' && <AppLauncher onClose={() => setOpenModal(null)} />}
+      {openModal === 'search' && (
+        <SearchModal
+          clock={modalClock}
+          months={months}
+          showPinnedApps={showPinnedApps}
+          onClose={() => setOpenModal(null)}
+          onSelectEvent={(event) => {
+            setOpenModal(null)
+            setSelectedEvent(event)
+          }}
+        />
+      )}
       {openModal === 'all-events' && (
         <AllEventsModal
+          clock={modalClock}
+          months={months}
+          use24Hour={use24Hour}
           onClose={() => setOpenModal(null)}
+          onAddEvent={addEvent}
           onSelectEvent={(event) => {
             setOpenModal(null)
             setSelectedEvent(event)

@@ -1,5 +1,6 @@
 import type { AppLogoName } from './components/icons'
 import { launchScore } from './launchHistory'
+import { pinLimit } from './pins'
 import type { DeviceApp, DeviceInput } from './platform'
 
 type CatalogEntry = {
@@ -26,11 +27,12 @@ type CatalogEntry = {
 }
 
 /**
- * The apps roam will show, in rough order of US reach, which is also the carousel order
- * until launch history takes over. A TV reports ~250 "visible" packages, almost all of
- * them system services, test tools and preloaded promotions, and nothing on the device
- * says which ones the viewer cares about (`getAppsUsageInfo` throws NotSupportedError on
- * the TV profile). So an app has to be in this list to appear.
+ * The apps the drawer shows, listed in rough order of US reach (the drawer itself sorts by
+ * name). A TV reports ~250 "visible" packages, almost all of them system services, test
+ * tools and preloaded promotions, and nothing on the device says which ones the viewer
+ * cares about (`getAppsUsageInfo` throws NotSupportedError on the TV profile). So an app
+ * has to be in this list to appear in the drawer, unless it's a store app the viewer has
+ * launched from search.
  *
  * Ids marked "seen" come from a UN55CU7000DXZA (US, Tizen 9). Entries without ids rely
  * on `names` until they turn up on a real set.
@@ -75,11 +77,19 @@ const catalog: CatalogEntry[] = [
   { key: 'internet', name: 'Internet', ids: ['org.tizen.browser'], names: ['internet'], color: 'app-internet' },
 ]
 
-/** Tiles on the home screen; the rest live behind "More apps". */
-export const featuredLimit = 5
-
-/** The launcher is a short list of what matters, not an inventory of the set. */
-export const launcherLimit = 20
+/**
+ * Icons supplied with roam, for apps whose own TV icon is missing or wrong. A file in
+ * `assets/app-icons/` named after a catalog key (`youtube.png`) replaces the device icon.
+ */
+const bundledIcons: Record<string, string> = Object.fromEntries(
+  Object.entries(
+    import.meta.glob<string>('./assets/app-icons/*.{png,jpg,jpeg,webp,svg}', {
+      eager: true,
+      query: '?url',
+      import: 'default',
+    }),
+  ).map(([path, url]) => [path.replace(/^.*\/|\.[^.]+$/g, ''), url]),
+)
 
 export type LaunchableApp = {
   key: string
@@ -93,6 +103,8 @@ export type LaunchableApp = {
   iconPath?: string
   /** Drawn in the small launcher icon when there is no device icon or logo. */
   glyph: string
+  /** A system utility search offers but the drawer never takes, so its launches aren't recorded. */
+  searchOnly?: boolean
 }
 
 function toInputTile(input: DeviceInput): LaunchableApp {
@@ -107,49 +119,154 @@ function toInputTile(input: DeviceInput): LaunchableApp {
   }
 }
 
-/**
- * Narrows the device's list to catalog apps, one tile each, ordered by how often roam has
- * launched them recently and then by the catalog's popularity order.
- *
- * The connected input used most takes the last spot on the home screen, whatever the apps'
- * ranking, and any others come straight after it. With none connected the apps close up.
- */
-export function toLaunchableApps(apps: DeviceApp[], inputs: DeviceInput[], now = Date.now()): LaunchableApp[] {
-  const byId = new Map(apps.map((app) => [app.id, app]))
-  const byName = new Map(apps.map((app) => [app.name.split(' - ')[0].trim().toLowerCase(), app]))
-  const found: { app: LaunchableApp; rank: number; score: number }[] = []
+type CatalogMatch = { entry: CatalogEntry; matches: DeviceApp[] }
 
-  catalog.forEach((entry, rank) => {
+/** The catalog entries installed on this set, each with the packages that matched it. */
+function matchCatalog(apps: DeviceApp[]): CatalogMatch[] {
+  const byId = new Map(apps.map((app) => [app.id, app]))
+  const byName = new Map(apps.map((app) => [displayName(app).toLowerCase(), app]))
+  const found: CatalogMatch[] = []
+
+  catalog.forEach((entry) => {
     const matches = entry.ids.map((id) => byId.get(id)).filter((app): app is DeviceApp => Boolean(app))
     if (matches.length === 0) {
       const named = (entry.names ?? []).map((name) => byName.get(name)).find(Boolean)
       if (named) matches.push(named)
     }
-    if (matches.length === 0) return
-
-    const iconPath = entry.placeholderIcon ? undefined : matches.map((app) => app.iconPath).find(Boolean)
-    found.push({
-      app: {
-        key: entry.key,
-        name: entry.name,
-        launchIds: matches.map((app) => app.id),
-        color: entry.color,
-        logo: entry.logo,
-        iconPath,
-        glyph: entry.name.charAt(0).toUpperCase(),
-      },
-      rank,
-      score: launchScore(entry.key, now),
-    })
+    if (matches.length > 0) found.push({ entry, matches })
   })
 
-  const ranked = found.sort((a, b) => b.score - a.score || a.rank - b.rank).map(({ app }) => app)
-  const inputTiles = [...inputs]
-    .sort((a, b) => launchScore(b.key, now) - launchScore(a.key, now) || a.number - b.number)
-    .map(toInputTile)
+  return found
+}
 
-  return [...ranked.slice(0, featuredLimit - 1), ...inputTiles, ...ranked.slice(featuredLimit - 1)].slice(
-    0,
-    launcherLimit,
+/** The device's name without the " - tagline" the store adds ("Spotify - Music and Podcasts"). */
+function displayName(app: DeviceApp) {
+  return app.name.split(' - ')[0].trim()
+}
+
+/** Launch-history key for a package the catalog doesn't cover. */
+function deviceKey(id: string) {
+  return `device:${id}`
+}
+
+/**
+ * The drawer's apps, split into the home bar's pinned apps (in pin order) and the rest
+ * (by name). The rest are the catalog apps installed on this set, every HDMI port, and
+ * any other store app the viewer has launched through search, since a launch shows it's
+ * an app they want. Only store apps are taken from search: stale history for system
+ * packages, from an earlier unfiltered search, is ignored. Ports are tiles like any app,
+ * on the home bar only when pinned.
+ *
+ * Nothing is ranked by use, so tiles stay where the viewer last saw them. Launch history
+ * only decides which store apps have earned a place.
+ */
+export function arrangeApps(
+  apps: DeviceApp[],
+  inputs: DeviceInput[],
+  pins: string[],
+  now = Date.now(),
+): { pinned: LaunchableApp[]; others: LaunchableApp[] } {
+  const matched = matchCatalog(apps)
+  const claimed = new Set(matched.flatMap(({ matches }) => matches.map((app) => app.id)))
+  const tiles = [
+    ...matched.map(toCatalogTile),
+    ...storeApps(apps, claimed).filter((app) => pins.includes(app.key) || launchScore(app.key, now) > 0),
+    ...inputs.map(toInputTile),
+  ]
+  const byKey = new Map(tiles.map((tile) => [tile.key, tile]))
+
+  const pinned: LaunchableApp[] = []
+  for (const pin of pins) {
+    if (pinned.length === pinLimit) break
+    const tile = byKey.get(pin)
+    if (tile && !pinned.includes(tile)) pinned.push(tile)
+  }
+
+  const others = tiles.filter((tile) => !pinned.includes(tile)).sort((a, b) => a.name.localeCompare(b.name, 'en'))
+  return { pinned, others }
+}
+
+function toCatalogTile({ entry, matches }: CatalogMatch): LaunchableApp {
+  return {
+    key: entry.key,
+    name: entry.name,
+    launchIds: matches.map((app) => app.id),
+    color: entry.color,
+    logo: entry.logo,
+    iconPath:
+      bundledIcons[entry.key] ??
+      (entry.placeholderIcon ? undefined : matches.map((app) => app.iconPath).find(Boolean)),
+    glyph: entry.name.charAt(0).toUpperCase(),
+  }
+}
+
+function toDeviceTile(app: DeviceApp, searchOnly?: boolean, label?: string): LaunchableApp {
+  const name = label ?? displayName(app)
+  return {
+    key: deviceKey(app.id),
+    name,
+    launchIds: [app.id],
+    color: 'app-slate',
+    iconPath: app.iconPath,
+    glyph: name.charAt(0).toUpperCase(),
+    searchOnly,
+  }
+}
+
+/**
+ * Store apps have ids of the form `<10-character package id>.<Name>`, e.g. `LBUAQX1exg.Hulu`
+ * (see docs/app-curation-and-icons.md, "Store-style ids"). System services, overlays and
+ * test tools don't, so this is the one cheap filter that holds on any set and in any region.
+ * Samsung's own builds of big apps fail it too (Netflix, Prime Video, Apple TV); the catalog
+ * covers those.
+ */
+const storeIdPattern = /^[A-Za-z0-9]{10}\.[\w-]+$/
+
+/** A developer package that passes the store-id test but isn't an app for a viewer. */
+const excludedNames = ['tizensandbox']
+
+/**
+ * The store apps the catalog doesn't claim, one per name: a set can install one app under
+ * several store ids (Workspace does), and the first one listed stands for the rest.
+ */
+function storeApps(apps: DeviceApp[], claimed: Set<string>): LaunchableApp[] {
+  const seen = new Set<string>()
+  const found: LaunchableApp[] = []
+  for (const app of apps) {
+    const name = displayName(app).toLowerCase()
+    if (claimed.has(app.id) || !storeIdPattern.test(app.id)) continue
+    if (excludedNames.includes(name) || seen.has(name)) continue
+    seen.add(name)
+    found.push(toDeviceTile(app))
+  }
+  return found
+}
+
+/**
+ * System utilities worth finding in search, chosen by the user, with a name to show where
+ * the TV's own reads badly. Launching one isn't recorded, so none of them ever moves into
+ * the drawer.
+ */
+const searchOnlyApps: { id: string; label?: string }[] = [
+  { id: 'org.tizen.request-support', label: 'Request Support' }, // the TV says "RequestSupport"
+  { id: 'com.samsung.tv.knox-browser' }, // Workspace Browser
+]
+
+/**
+ * Search's app list, broader than the drawer's: every catalog app installed (one row each,
+ * whatever the drawer's cap), every other store app, and the search-only utilities. The
+ * rest of what the TV reports (overlays, settings panels, test tools) is left out. Sorted
+ * by name.
+ */
+export function toSearchApps(apps: DeviceApp[]): LaunchableApp[] {
+  const matched = matchCatalog(apps)
+  const claimed = new Set(matched.flatMap(({ matches }) => matches.map((app) => app.id)))
+  const utilities = searchOnlyApps.flatMap(({ id, label }) => {
+    const app = apps.find((candidate) => candidate.id === id)
+    return app ? [toDeviceTile(app, true, label)] : []
+  })
+
+  return [...matched.map(toCatalogTile), ...storeApps(apps, claimed), ...utilities].sort((a, b) =>
+    a.name.localeCompare(b.name, 'en'),
   )
 }
