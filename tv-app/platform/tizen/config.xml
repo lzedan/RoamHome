@@ -15,4 +15,8 @@
    <tizen:privilege name="http://tizen.org/privilege/application.launch"></tizen:privilege>
    <!-- Shows an input (HDMI) in a window inside the app. -->
    <tizen:privilege name="http://tizen.org/privilege/tv.window"></tizen:privilege>
+   <!-- Search's Files tab: lists the folders on a plugged-in USB drive. Read-only.
+        Both are public-level; not yet installed or exercised on a TV. -->
+   <tizen:privilege name="http://tizen.org/privilege/filesystem.read"></tizen:privilege>
+   <tizen:privilege name="http://tizen.org/privilege/externalstorage"></tizen:privilege>
 </widget>

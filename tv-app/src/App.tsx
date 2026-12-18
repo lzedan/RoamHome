@@ -4,13 +4,23 @@ import { AllEventsModal } from './components/AllEventsModal'
 import { AppLauncher } from './components/AppLauncher'
 import { EventModal } from './components/EventModal'
 import { EventRail } from './components/EventRail'
+import { FloatingClock } from './components/FloatingClock'
 import { HeroDetails, PinnedApps, TimePanel } from './components/HomeSections'
-import { ArrowIcon, SearchIcon } from './components/icons'
+import { ArrowRight, Search } from 'lucide-react'
 import { InputViewer } from './components/InputViewer'
 import { ModalBackdrop } from './components/ModalBackdrop'
+import { SearchModal } from './components/SearchModal'
 import { SettingsModal } from './components/SettingsModal'
-import { accentOptions, events, heroImage, type AccentId, type Event } from './data'
-import { recordLaunch } from './launchHistory'
+import {
+  accentOptions,
+  eventMonths,
+  events,
+  heroImage,
+  monthKey,
+  type AccentId,
+  type Event,
+  type EventMonth,
+} from './data'
 import { platform, type DeviceInput } from './platform'
 import { loadSettings, saveSettings } from './settings'
 import { useDeviceApps } from './tv/useDeviceApps'
@@ -47,7 +57,7 @@ function useCurrentMinute() {
 
 export default function App() {
   const now = useCurrentMinute()
-  const [openModal, setOpenModal] = useState<'apps' | 'settings' | 'all-events' | null>(null)
+  const [openModal, setOpenModal] = useState<'apps' | 'settings' | 'all-events' | 'search' | null>(null)
   const [saved] = useState(loadSettings)
   const [showPinnedApps, setShowPinnedApps] = useState(saved.showPinnedApps)
   const [userName, setUserName] = useState(saved.userName)
@@ -55,7 +65,9 @@ export default function App() {
   const [use24Hour, setUse24Hour] = useState(saved.use24Hour)
   const [selectedEvent, setSelectedEvent] = useState<Event | null>(null)
   const [openInput, setOpenInput] = useState<DeviceInput | null>(null)
-  const { apps, launch } = useDeviceApps()
+  // Events, including any added this session. Nothing is saved between launches.
+  const [months, setMonths] = useState(eventMonths)
+  const { pinned, others, pinsFull, searchApps, launch, pin, unpin } = useDeviceApps()
 
   useRemoteNavigation({ onExit: platform.exit, idleMs })
 
@@ -70,9 +82,24 @@ export default function App() {
       launch(app)
       return
     }
-    recordLaunch(app.key)
     setOpenInput(app.input)
   }
+
+  const addEvent = (event: Event, target: EventMonth) => {
+    const key = monthKey(target)
+    const byDayThenTime = (a: Event, b: Event) => Number(a.date) - Number(b.date) || a.time.localeCompare(b.time)
+    setMonths((current) => {
+      if (!current.some((month) => monthKey(month) === key)) {
+        return [...current, { ...target, events: [event] }].sort((a, b) => monthKey(a) - monthKey(b))
+      }
+      return current.map((month) =>
+        monthKey(month) === key ? { ...month, events: [...month.events, event].sort(byDayThenTime) } : month,
+      )
+    })
+  }
+
+  // Kept in view over the pop-ups a guest may linger in, events above all.
+  const clock = <FloatingClock now={now} use24Hour={use24Hour} />
 
   const accent = accentOptions.find((option) => option.id === accentId) ?? accentOptions[0]
 
@@ -103,8 +130,14 @@ export default function App() {
           </button>
         </div>
         <nav className="top-actions" aria-label="Device controls">
-          <button className="icon-button" type="button" aria-label="Search">
-            <SearchIcon size={25} />
+          <button
+            className="icon-button"
+            type="button"
+            aria-label="Search"
+            aria-expanded={openModal === 'search'}
+            onClick={() => setOpenModal('search')}
+          >
+            <Search aria-hidden="true" size={25} />
           </button>
         </nav>
       </header>
@@ -125,7 +158,7 @@ export default function App() {
         <div className="apps-time-row">
           {showPinnedApps ? (
             <PinnedApps
-              apps={apps}
+              apps={pinned}
               disabled={overlayOpen}
               onLaunch={openApp}
               onMoreApps={() => setOpenModal('apps')}
@@ -140,7 +173,7 @@ export default function App() {
             <h2 id="events-title">Happening Near You</h2>
           </div>
           <button className="text-button" type="button" onClick={() => setOpenModal('all-events')}>
-            View All <ArrowIcon size={19} />
+            View All <ArrowRight aria-hidden="true" size={19} />
           </button>
         </div>
         <EventRail
@@ -153,10 +186,37 @@ export default function App() {
 
       {platform.effects === 'lite' && <ModalBackdrop src={heroImage} visible={Boolean(openModal || selectedEvent)} />}
       {openModal === 'apps' && (
-        <AppLauncher apps={apps} onClose={() => setOpenModal(null)} onLaunch={openApp} />
+        <AppLauncher
+          pinned={pinned}
+          others={others}
+          pinsFull={pinsFull}
+          onClose={() => setOpenModal(null)}
+          onLaunch={openApp}
+          onPin={pin}
+          onUnpin={unpin}
+        />
+      )}
+      {openModal === 'search' && (
+        <SearchModal
+          apps={searchApps}
+          months={months}
+          showPinnedApps={showPinnedApps}
+          clock={clock}
+          onClose={() => setOpenModal(null)}
+          onLaunch={openApp}
+          onSelectEvent={(event) => {
+            setOpenModal(null)
+            setSelectedEvent(event)
+          }}
+        />
       )}
       {openModal === 'all-events' && (
         <AllEventsModal
+          months={months}
+          now={now}
+          use24Hour={use24Hour}
+          clock={clock}
+          onAddEvent={addEvent}
           onClose={() => setOpenModal(null)}
           onSelectEvent={(event) => {
             setOpenModal(null)
@@ -164,7 +224,7 @@ export default function App() {
           }}
         />
       )}
-      {selectedEvent && <EventModal event={selectedEvent} onClose={() => setSelectedEvent(null)} />}
+      {selectedEvent && <EventModal event={selectedEvent} clock={clock} onClose={() => setSelectedEvent(null)} />}
       {openModal === 'settings' && (
         <SettingsModal
           onClose={() => setOpenModal(null)}

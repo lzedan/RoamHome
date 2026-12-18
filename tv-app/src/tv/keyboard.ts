@@ -5,7 +5,9 @@
 
 export function isEditingText() {
   const active = document.activeElement
-  return active instanceof HTMLInputElement && !active.readOnly && !active.disabled
+  return (
+    (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) && !active.readOnly && !active.disabled
+  )
 }
 
 /** Height of the part of the window the keyboard isn't covering, in screen pixels. */

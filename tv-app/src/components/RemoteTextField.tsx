@@ -6,68 +6,84 @@ import { getRemoteKey, imeKeyCodes } from '../tv/keys'
  * soon as an editable input gains focus, so the field stays read-only while focus
  * merely lands on it; OK (or a click) starts editing, and the keyboard's Done/Cancel,
  * Back, or moving up/down ends it.
+ *
+ * `multiline` renders a textarea (for notes). The remote can't type a line break, so it
+ * behaves the same way; the extra height is for reading back what was typed.
  */
 export function RemoteTextField({
   id,
   value,
   maxLength,
   autoComplete,
+  placeholder,
+  className,
+  required,
+  multiline,
+  navDefault,
   onChange,
 }: {
   id: string
   value: string
   maxLength?: number
   autoComplete?: string
+  placeholder?: string
+  className?: string
+  required?: boolean
+  multiline?: boolean
+  /** Receives focus first when its layer opens (`data-nav-default`). */
+  navDefault?: boolean
   onChange: (value: string) => void
 }) {
   const [editing, setEditing] = useState(false)
-  const inputRef = useRef<HTMLInputElement>(null)
+  const fieldRef = useRef<HTMLInputElement & HTMLTextAreaElement>(null)
 
   const startEditing = () => {
-    const input = inputRef.current
-    if (!input || editing) return
+    const field = fieldRef.current
+    if (!field || editing) return
     // Re-focus once writable so the platform keyboard opens for it.
-    input.readOnly = false
-    input.blur()
-    input.focus({ preventScroll: true })
+    field.readOnly = false
+    field.blur()
+    field.focus({ preventScroll: true })
     setEditing(true)
   }
 
-  return (
-    <input
-      id={id}
-      ref={inputRef}
-      type="text"
-      value={value}
-      maxLength={maxLength}
-      autoComplete={autoComplete}
-      readOnly={!editing}
-      data-editing={editing || undefined}
-      onChange={(event) => onChange(event.target.value)}
-      onClick={startEditing}
-      onBlur={() => setEditing(false)}
-      onKeyDown={(event) => {
-        const key = getRemoteKey(event)
+  const props = {
+    id,
+    ref: fieldRef,
+    value,
+    maxLength,
+    placeholder,
+    className,
+    required,
+    readOnly: !editing,
+    'data-editing': editing || undefined,
+    'data-nav-default': navDefault ? '' : undefined,
+    onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange(event.target.value),
+    onClick: startEditing,
+    onBlur: () => setEditing(false),
+    onKeyDown: (event: React.KeyboardEvent) => {
+      const key = getRemoteKey(event)
 
-        if (!editing) {
-          if (key === 'enter') {
-            event.preventDefault()
-            startEditing()
-          }
-          return
-        }
-
-        if (key === 'enter' || key === 'back' || event.keyCode === imeKeyCodes.done || event.keyCode === imeKeyCodes.cancel) {
+      if (!editing) {
+        if (key === 'enter') {
           event.preventDefault()
-          event.stopPropagation()
-          setEditing(false)
-        } else if (key === 'left' || key === 'right') {
-          // Moves the caret instead of focus.
-          event.stopPropagation()
-        } else if (key === 'up' || key === 'down') {
-          setEditing(false)
+          startEditing()
         }
-      }}
-    />
-  )
+        return
+      }
+
+      if (key === 'enter' || key === 'back' || event.keyCode === imeKeyCodes.done || event.keyCode === imeKeyCodes.cancel) {
+        event.preventDefault()
+        event.stopPropagation()
+        setEditing(false)
+      } else if (key === 'left' || key === 'right') {
+        // Moves the caret instead of focus.
+        event.stopPropagation()
+      } else if (key === 'up' || key === 'down') {
+        setEditing(false)
+      }
+    },
+  }
+
+  return multiline ? <textarea {...props} rows={3} /> : <input {...props} type="text" autoComplete={autoComplete} />
 }

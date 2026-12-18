@@ -1,4 +1,4 @@
-import type { DeviceApp, DeviceInput, Platform, Rect } from './index'
+import type { DeviceApp, DeviceInput, FileEntry, Platform, Rect, StorageVolume } from './index'
 
 // The slice of the Tizen Web Device API this app uses. The global only exists inside
 // an installed widget, never in a desktop browser.
@@ -13,6 +13,23 @@ type ApplicationInformation = {
 type VideoSource = {
   type: string
   number: number
+}
+
+/** "Connected" means a device is switched on: a console plugged in but off is disconnected. */
+type VideoSources = {
+  connected: VideoSource[]
+  disconnected?: VideoSource[]
+}
+
+const allSources = ({ connected, disconnected = [] }: VideoSources) => [...Array.from(connected), ...Array.from(disconnected)]
+
+const isPort = (input: DeviceInput) => ({ type, number }: VideoSource) => type === 'HDMI' && number === input.number
+
+type FileSystemStorage = {
+  /** A virtual root such as "removable_sda1", usable as the start of a path. */
+  label: string
+  type: 'INTERNAL' | 'EXTERNAL'
+  state: 'MOUNTED' | 'REMOVED' | 'UNMOUNTABLE'
 }
 
 type TizenGlobal = {
@@ -33,14 +50,25 @@ type TizenGlobal = {
   systeminfo: {
     getPropertyValue(
       property: 'VIDEOSOURCE',
-      onSuccess: (sources: { connected: VideoSource[] }) => void,
+      onSuccess: (sources: VideoSources) => void,
       onError?: (error: Error) => void,
     ): void
-    addPropertyValueChangeListener(
-      property: 'VIDEOSOURCE',
-      onSuccess: (sources: { connected: VideoSource[] }) => void,
-    ): number
+    addPropertyValueChangeListener(property: 'VIDEOSOURCE', onSuccess: (sources: VideoSources) => void): number
     removePropertyValueChangeListener(id: number): void
+  }
+  /**
+   * Needs http://tizen.org/privilege/filesystem.read (and externalstorage for USB drives).
+   * `listDirectory` and `isDirectory` are the Tizen 5.0 API; the older `resolve`/`File`
+   * one is deprecated. Not yet exercised on a TV.
+   */
+  filesystem?: {
+    listStorages(onSuccess: (storages: FileSystemStorage[]) => void, onError?: (error: Error) => void): void
+    addStorageStateChangeListener(onSuccess: (storage: FileSystemStorage) => void, onError?: (error: Error) => void): number
+    removeStorageStateChangeListener(id: number): void
+    /** Calls back with the entries' names, not their paths. */
+    listDirectory(path: string, onSuccess: (names: string[]) => void, onError?: (error: Error) => void): void
+    /** Throws when nothing exists at the path. */
+    isDirectory(path: string): boolean
   }
   /** Needs http://tizen.org/privilege/tv.window. */
   tvwindow?: {
@@ -68,6 +96,15 @@ function toInputs(sources: VideoSource[]): DeviceInput[] {
     .filter((source) => source.type === 'HDMI')
     .sort((a, b) => a.number - b.number)
     .map(({ number }) => ({ key: `hdmi-${number}`, name: `HDMI ${number}`, number }))
+}
+
+function toVolumes(storages: FileSystemStorage[]): StorageVolume[] {
+  const mounted = Array.from(storages).filter(({ type, state }) => type === 'EXTERNAL' && state === 'MOUNTED')
+  return mounted.map(({ label }, index) => ({
+    id: label,
+    name: mounted.length > 1 ? `USB drive ${index + 1}` : 'USB drive',
+    path: label,
+  }))
 }
 
 /** True once the call reports success, false if it fails or throws. */
@@ -100,10 +137,11 @@ export function createTizenPlatform(): Platform | null {
   const findSource = (input: DeviceInput) =>
     new Promise<VideoSource | undefined>((resolve) => {
       try {
+        // Any port, on or off: the set accepts a port whose device is off, and shows its
+        // picture once the device comes on.
         tizen.systeminfo.getPropertyValue(
           'VIDEOSOURCE',
-          ({ connected }) =>
-            resolve(Array.from(connected).find(({ type, number }) => type === 'HDMI' && number === input.number)),
+          (sources) => resolve(allSources(sources).find(isPort(input))),
           () => resolve(undefined),
         )
       } catch {
@@ -182,13 +220,30 @@ export function createTizenPlatform(): Platform | null {
       })
     },
 
-    watchInputs(listener) {
-      if (!tizen.tvwindow) return () => {}
+    listInputs() {
+      return new Promise<DeviceInput[]>((resolve) => {
+        if (!tizen.tvwindow) return resolve([])
+        try {
+          tizen.systeminfo.getPropertyValue(
+            'VIDEOSOURCE',
+            (sources) => resolve(toInputs(allSources(sources))),
+            (error) => {
+              console.warn(`[platform] VIDEOSOURCE failed: ${error.message}`)
+              resolve([])
+            },
+          )
+        } catch (error) {
+          console.warn(`[platform] VIDEOSOURCE unavailable: ${String(error)}`)
+          resolve([])
+        }
+      })
+    },
 
+    watchInputSignal(input, listener) {
       let stopped = false
       let listenerId: number | undefined
-      const report = ({ connected }: { connected: VideoSource[] }) => {
-        if (!stopped) listener(toInputs(connected))
+      const report = ({ connected }: VideoSources) => {
+        if (!stopped) listener(Array.from(connected).some(isPort(input)))
       }
 
       try {
@@ -234,6 +289,77 @@ export function createTizenPlatform(): Platform | null {
       inputRequest++
       inputWanted = false
       if (tizen.tvwindow) hideWindow()
+    },
+
+    watchStorages(listener) {
+      const filesystem = tizen.filesystem
+      if (!filesystem) return () => {}
+
+      let stopped = false
+      let listenerId: number | undefined
+      // A change event describes one storage, so the whole list is read again each time.
+      const refresh = () => {
+        try {
+          filesystem.listStorages(
+            (storages) => {
+              if (!stopped) listener(toVolumes(storages))
+            },
+            (error) => console.warn(`[platform] listStorages failed: ${error.message}`),
+          )
+        } catch (error) {
+          console.warn(`[platform] listStorages unavailable: ${String(error)}`)
+        }
+      }
+
+      refresh()
+      try {
+        listenerId = filesystem.addStorageStateChangeListener(refresh)
+      } catch (error) {
+        console.warn(`[platform] storage changes unavailable: ${String(error)}`)
+      }
+
+      return () => {
+        stopped = true
+        try {
+          if (listenerId !== undefined) filesystem.removeStorageStateChangeListener(listenerId)
+        } catch {
+          // Already gone.
+        }
+      }
+    },
+
+    listDirectory(path) {
+      return new Promise<FileEntry[]>((resolve) => {
+        const filesystem = tizen.filesystem
+        if (!filesystem) return resolve([])
+
+        try {
+          filesystem.listDirectory(
+            path,
+            (names) => {
+              resolve(
+                Array.from(names).map((name) => {
+                  const entryPath = `${path}/${name}`
+                  let isDirectory = false
+                  try {
+                    isDirectory = filesystem.isDirectory(entryPath)
+                  } catch {
+                    // Unreadable: listed as a file, which the UI won't try to open.
+                  }
+                  return { name, path: entryPath, isDirectory }
+                }),
+              )
+            },
+            (error) => {
+              console.warn(`[platform] listDirectory ${path} failed: ${error.message}`)
+              resolve([])
+            },
+          )
+        } catch (error) {
+          console.warn(`[platform] listDirectory ${path} threw: ${String(error)}`)
+          resolve([])
+        }
+      })
     },
   }
 }

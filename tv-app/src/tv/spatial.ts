@@ -5,7 +5,12 @@ import type { Direction } from './keys'
  * components only have to render real buttons (or `tabIndex={0}`); `tabIndex={-1}`
  * opts an element out, which is how roving lists like the event rail expose one item.
  */
-const focusableSelector = 'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+const focusableSelector = [
+  'button:not([disabled]):not([tabindex="-1"])',
+  'input:not([disabled]):not([tabindex="-1"])',
+  'textarea:not([disabled]):not([tabindex="-1"])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(', ')
 
 /** The topmost open layer (a modal), or the whole document. Focus never leaves it. */
 export function getActiveLayer(): HTMLElement {

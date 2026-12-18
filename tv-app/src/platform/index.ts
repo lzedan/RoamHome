@@ -1,5 +1,5 @@
 import { demoApps, demoInputs, demoUrls } from './demo'
-import { fixtureApps, fixtureInputs } from './fixtures'
+import { fixtureApps, fixtureFiles, fixtureInputs, fixtureLiveInputs, fixtureVolumes } from './fixtures'
 import { createTizenPlatform } from './tizen'
 
 /** An app installed on the device, as the platform reports it. */
@@ -17,6 +17,22 @@ export type DeviceInput = {
   key: string
   name: string
   number: number
+}
+
+/** A plugged-in drive the app can read, e.g. a guest's USB stick. */
+export type StorageVolume = {
+  id: string
+  /** What to call it on screen. Sets report only a mount label like "removable_sda1". */
+  name: string
+  /** Where listing starts, in whatever form `listDirectory` takes. */
+  path: string
+}
+
+/** One entry in a folder. Sets don't report sizes or dates through the current API. */
+export type FileEntry = {
+  name: string
+  path: string
+  isDirectory: boolean
 }
 
 /** A rectangle in window pixels. */
@@ -41,10 +57,16 @@ export type Platform = {
   /** Resolves false when the device refused the launch, rather than rejecting. */
   launchApp(id: string): Promise<boolean>
   /**
-   * Reports the connected inputs now and whenever one is plugged in or unplugged. Returns
-   * a function that stops it. Never reports on a set that can't show an input in a window.
+   * Every HDMI port on the set, whether or not anything is on it. Read once: a set reports
+   * a device as connected only while it's switched on, so a console that's plugged in but
+   * off would otherwise vanish. Resolves empty on a set that can't show an input.
    */
-  watchInputs(listener: (inputs: DeviceInput[]) => void): () => void
+  listInputs(): Promise<DeviceInput[]>
+  /**
+   * While an input is open: reports whether its device is on now and whenever that changes.
+   * Returns a function that stops it.
+   */
+  watchInputSignal(input: DeviceInput, listener: (live: boolean) => void): () => void
   /**
    * Shows an input's live picture behind the page, which must be transparent there.
    * Resolves false only when the device refused, not when `hideInput` or another
@@ -54,6 +76,13 @@ export type Platform = {
   /** Moves the open input's picture. A TV takes ~90 ms per call, so it can't animate smoothly. */
   moveInput(rect: Rect): Promise<boolean>
   hideInput(): void
+  /**
+   * Reports the mounted removable drives now and whenever one is plugged in or removed.
+   * Returns a function that stops it. Never reports on a set that won't share storage.
+   */
+  watchStorages(listener: (volumes: StorageVolume[]) => void): () => void
+  /** A folder's entries. Resolves empty when the folder can't be read, rather than rejecting. */
+  listDirectory(path: string): Promise<FileEntry[]>
 }
 
 const params = new URLSearchParams(window.location.search)
@@ -78,8 +107,11 @@ const browserPlatform: Platform = {
     }
     return Promise.resolve(true)
   },
-  watchInputs(listener) {
-    listener(demo ? demoInputs : fixtureInputs)
+  listInputs() {
+    return Promise.resolve(demo ? demoInputs : fixtureInputs)
+  },
+  watchInputSignal(input, listener) {
+    listener(demo || fixtureLiveInputs.includes(input.number))
     return () => {}
   },
   showInput(input, rect) {
@@ -90,6 +122,13 @@ const browserPlatform: Platform = {
     return Promise.resolve(true)
   },
   hideInput() {},
+  watchStorages(listener) {
+    listener(demo ? [] : fixtureVolumes)
+    return () => {}
+  },
+  listDirectory(path) {
+    return Promise.resolve(fixtureFiles[path] ?? [])
+  },
 }
 
 export const platform: Platform = createTizenPlatform() ?? browserPlatform

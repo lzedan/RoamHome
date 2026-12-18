@@ -982,10 +982,6 @@ h1 {
   cursor: not-allowed;
 }
 
-.previous-month svg {
-  transform: rotate(180deg);
-}
-
 .monthly-events-body {
   min-height: 0;
   padding: 2.25rem;
@@ -1257,10 +1253,10 @@ h1 {
 .pin-indicator {
   display: grid;
   position: absolute;
-  top: 0.65rem;
-  right: 0.65rem;
-  width: 1.65rem;
-  height: 1.65rem;
+  top: 0.7rem;
+  right: 0.7rem;
+  width: 2.5rem;
+  height: 2.5rem;
   place-items: center;
   border: 1px solid rgb(var(--accent-rgb) / 28%);
   border-radius: 50%;
@@ -1272,6 +1268,107 @@ h1 {
 [data-input='keys'] .app-tile:focus {
   background: rgb(255 255 255 / 14%);
   transform: translateY(-3px);
+}
+
+/* The drawer: pinned apps stay put; the rest scroll beneath them (AppLauncher.tsx). */
+.launcher-body {
+  position: relative;
+}
+
+.launcher-hint {
+  margin: -0.6rem 0 0;
+  color: #c9d5cf;
+  font-size: 1.15rem;
+}
+
+.launcher-body .app-divider:first-of-type {
+  margin-top: 1.1rem;
+}
+
+/* A fixed height: three rows and a glimpse of the fourth, so it reads as scrollable. */
+.launcher-scroll {
+  height: 29rem;
+  margin: -0.4rem;
+  padding: 0.4rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.launcher-scroll::-webkit-scrollbar {
+  width: 0.4rem;
+}
+
+.launcher-scroll::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgb(255 255 255 / 18%);
+}
+
+/* The flyout over the drawer: no dim or blur of its own, placed by AppLauncher. */
+.modal-overlay.app-options-overlay {
+  display: block;
+  padding: 0;
+  background: transparent;
+  backdrop-filter: none;
+  animation: none;
+}
+
+.modal-surface.app-options {
+  display: grid;
+  position: absolute;
+  width: 22rem;
+  gap: 0.5rem;
+  padding: 0.9rem;
+  border-radius: 1.2rem;
+  background: #101c18;
+  backdrop-filter: none;
+}
+
+.app-options-title {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.2rem 0.3rem 0.5rem;
+  font: 700 1.3rem 'Manrope', sans-serif;
+}
+
+.app-options-title .app-icon {
+  flex: none;
+}
+
+.app-option {
+  display: flex;
+  min-height: 3.75rem;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0 1rem;
+  border: 0;
+  border-radius: 0.8rem;
+  color: white;
+  background: rgb(255 255 255 / 6%);
+  font: 600 1.3rem 'DM Sans', sans-serif;
+  text-align: left;
+  cursor: pointer;
+}
+
+.app-option svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.app-option:hover,
+[data-input='keys'] .app-option:focus {
+  background: rgb(255 255 255 / 14%);
+}
+
+[data-input='keys'] .app-option:focus {
+  box-shadow: var(--focus-ring);
+}
+
+.app-options-note {
+  margin: 0;
+  padding: 0.4rem 0.4rem 0.6rem;
+  color: #c9d5cf;
+  font-size: 1.15rem;
 }
 
 .setting-row {
@@ -1654,6 +1751,34 @@ h1 {
   transform: rotate(180deg);
 }
 
+/* Over the framed picture while the port's device is off (InputViewer.tsx). */
+.input-waiting {
+  display: grid;
+  position: absolute;
+  top: 27px;
+  left: 96px;
+  width: 1824px;
+  height: 1026px;
+  align-content: center;
+  justify-items: center;
+  gap: 0.6rem;
+  padding: 0 12rem;
+  text-align: center;
+  background: #0b1512;
+}
+
+.input-waiting p {
+  margin: 0;
+  color: #c9d5cf;
+  font-size: 1.6rem;
+}
+
+.input-waiting .input-waiting-title {
+  color: white;
+  font: 600 2.6rem 'Manrope', sans-serif;
+  letter-spacing: -0.03em;
+}
+
 /* A desktop browser has no picture; this stands in for it and follows the stages. */
 .input-stand-in {
   position: absolute;
@@ -1678,6 +1803,604 @@ h1 {
 
 .input-viewer.is-framed .input-stand-in::before {
   transform: translate(96px, 27px) scale(0.95);
+}
+
+/* Screen-reader text: in the accessibility tree, not on screen. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  border: 0;
+  white-space: nowrap;
+}
+
+/*
+ * The time over the pop-ups a guest may sit in (FloatingClock.tsx). No pill: the overlay
+ * already darkens the page, so a soft shadow is enough. It sits on the page margin, where
+ * the full-height modals' bottom edges also land, and clear of the widest modal's side.
+ */
+.floating-clock {
+  display: flex;
+  position: absolute;
+  right: var(--page-pad);
+  bottom: var(--page-pad);
+  flex-direction: column;
+  align-items: flex-end;
+  color: white;
+  text-shadow: 0 0.15rem 1.2rem rgb(0 0 0 / 38%);
+  pointer-events: none;
+}
+
+.floating-clock-time {
+  font: 500 3.25rem/0.95 'Manrope', sans-serif;
+  letter-spacing: -0.05em;
+}
+
+.floating-clock-date {
+  margin-top: 0.55rem;
+  color: rgb(255 255 255 / 74%);
+  font-size: 1.1rem;
+  font-weight: 500;
+}
+
+/* Search (SearchModal.tsx). */
+.search-modal {
+  width: 72rem;
+  padding: 2.2rem;
+}
+
+.search-modal .modal-heading {
+  margin-bottom: 1rem;
+}
+
+.search-field {
+  display: flex;
+  min-height: 4.5rem;
+  align-items: center;
+  gap: 1rem;
+  padding: 0 0.6rem 0 1.25rem;
+  border: 1px solid rgb(255 255 255 / 25%);
+  border-radius: 1rem;
+  background: #101c18;
+}
+
+.search-field:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.search-field-icon {
+  flex: none;
+  color: var(--accent);
+}
+
+.search-field input {
+  min-width: 0;
+  min-height: 4.25rem;
+  flex: 1;
+  padding: 0;
+  border: 0;
+  outline: none;
+  color: white;
+  background: transparent;
+  font: 400 1.6rem 'DM Sans', sans-serif;
+}
+
+/* Focus has landed but editing hasn't started (RemoteTextField): no caret yet. */
+.search-field input[readonly],
+.form-field input[readonly],
+.form-field textarea[readonly] {
+  caret-color: transparent;
+}
+
+.search-field input::placeholder,
+.form-field input::placeholder,
+.form-field textarea::placeholder {
+  color: #b8c8bf;
+  opacity: 1;
+}
+
+.search-clear {
+  display: grid;
+  width: 3.25rem;
+  height: 3.25rem;
+  flex: none;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  color: white;
+  background: transparent;
+  cursor: pointer;
+}
+
+.search-clear:hover,
+[data-input='keys'] .search-clear:focus {
+  background: rgb(255 255 255 / 12%);
+}
+
+.search-tabs {
+  display: grid;
+  margin-top: 1rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  padding: 0.25rem;
+  border: 1px solid rgb(255 255 255 / 15%);
+  border-radius: 999px;
+  background: #101c18;
+}
+
+.search-tabs.is-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.search-tab {
+  min-width: 0;
+  min-height: 3.5rem;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: 999px;
+  color: #e1ebe5;
+  background: transparent;
+  font: 600 1.25rem 'DM Sans', sans-serif;
+  cursor: pointer;
+}
+
+.search-tab:hover {
+  background: rgb(255 255 255 / 10%);
+}
+
+.search-tab[aria-selected='true'] {
+  color: #17241f;
+  background: var(--accent);
+}
+
+.search-status {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0.4rem 0 0.25rem;
+}
+
+.search-status p {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: #c9d5cf;
+  font-size: 1.2rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-up {
+  display: flex;
+  min-height: 2.6rem;
+  flex: none;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0 1rem;
+  border: 1px solid rgb(255 255 255 / 20%);
+  border-radius: 999px;
+  color: white;
+  background: rgb(255 255 255 / 8%);
+  font: 600 1.1rem 'DM Sans', sans-serif;
+  cursor: pointer;
+}
+
+.search-up:hover,
+[data-input='keys'] .search-up:focus {
+  background: rgb(255 255 255 / 15%);
+}
+
+/* A fixed height, so switching tabs or narrowing a search doesn't resize the dialog. */
+.search-results {
+  height: 28rem;
+  padding: 0.3rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.search-results::-webkit-scrollbar {
+  width: 0.4rem;
+}
+
+.search-results::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgb(255 255 255 / 18%);
+}
+
+.search-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  gap: 0.5rem;
+  list-style: none;
+}
+
+/* Rows change colour on focus but don't move, so a press repaints only the row. */
+.search-row {
+  display: flex;
+  width: 100%;
+  min-height: 5.75rem;
+  align-items: center;
+  gap: 1.25rem;
+  padding: 0.8rem 1.25rem;
+  border: 1px solid rgb(255 255 255 / 15%);
+  border-radius: 0.75rem;
+  color: white;
+  background: rgb(255 255 255 / 5%);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.search-row.is-static {
+  cursor: default;
+}
+
+.search-row:hover,
+[data-input='keys'] .search-row:focus {
+  border-color: var(--accent);
+  background: rgb(255 255 255 / 10%);
+}
+
+.search-row.is-static:hover {
+  border-color: rgb(255 255 255 / 15%);
+}
+
+/* Inset, so the scrolling panel can't clip it. */
+[data-input='keys'] .search-row:focus {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.search-row-badge {
+  display: grid;
+  width: 3.75rem;
+  height: 3.75rem;
+  flex: none;
+  place-items: center;
+  border-radius: 0.75rem;
+  color: var(--accent);
+  background: rgb(var(--accent-rgb) / 13%);
+}
+
+.search-date {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.search-date strong {
+  font-size: 1.45rem;
+  line-height: 1.15;
+}
+
+.search-date span {
+  font-size: 0.9rem;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+}
+
+.search-row .app-icon {
+  width: 3.75rem;
+  height: 3.75rem;
+  flex: none;
+  border-radius: 0.75rem;
+  font-size: 1.6rem;
+}
+
+.search-row .brand-app-logo {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
+.search-row .brand-app-logo-disney {
+  width: 3.25rem;
+}
+
+.search-row-text {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.search-row-text strong {
+  overflow: hidden;
+  font: 700 1.45rem/1.25 'Manrope', sans-serif;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-row-text span {
+  margin-top: 0.3rem;
+  overflow: hidden;
+  color: #c9d5cf;
+  font-size: 1.2rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-row-arrow {
+  flex: none;
+  color: var(--accent);
+}
+
+.search-empty {
+  display: grid;
+  min-height: 9rem;
+  align-content: center;
+  gap: 0.25rem;
+  padding: 1rem;
+  border: 1px dashed rgb(255 255 255 / 25%);
+  border-radius: 0.75rem;
+  text-align: center;
+}
+
+.search-empty p {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 600;
+}
+
+.search-empty p + p {
+  color: #c9d5cf;
+  font-size: 1.15rem;
+  font-weight: 400;
+}
+
+/* All Events: the agenda and the Add Event form share the dialog (AllEventsModal.tsx). */
+.monthly-events-view {
+  display: contents;
+}
+
+.agenda-notice {
+  margin: 0 0 1rem;
+  color: var(--accent);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.add-event-header {
+  justify-content: flex-start;
+  gap: 1.25rem;
+}
+
+.add-event-header h2 {
+  font: 500 2.5rem/1 'Manrope', sans-serif;
+}
+
+.back-pill {
+  display: flex;
+  min-height: 2.75rem;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 1rem;
+  border: 1px solid rgb(255 255 255 / 20%);
+  border-radius: 999px;
+  color: white;
+  background: rgb(255 255 255 / 10%);
+  font: 600 0.875rem 'DM Sans', sans-serif;
+  cursor: pointer;
+}
+
+.back-pill:hover,
+[data-input='keys'] .back-pill:focus {
+  background: rgb(255 255 255 / 16%);
+}
+
+/* Add Event (AddEventForm.tsx): fields boxed like the prototype's, label above value. */
+.add-event-grid {
+  display: grid;
+  max-width: 64rem;
+  margin: 0 auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.add-event-column {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.form-field {
+  display: flex;
+  position: relative;
+  min-width: 0;
+  flex-direction: column;
+  padding: 0.5rem 1rem 0;
+  border: 1px solid rgb(255 255 255 / 20%);
+  border-radius: 1.25rem;
+  background: #101c18;
+}
+
+.form-field:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.form-field label {
+  color: #e1ebe5;
+  font: 600 0.875rem/1.4 'DM Sans', sans-serif;
+}
+
+.form-required {
+  margin-left: 0.25rem;
+  color: var(--accent);
+}
+
+.form-field input,
+.form-field textarea,
+.datetime-field,
+.calendar-field {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  outline: none;
+  color: white;
+  background: transparent;
+  font: 400 1rem 'DM Sans', sans-serif;
+  text-align: left;
+}
+
+.form-field-notes {
+  flex: 1;
+}
+
+.form-field textarea {
+  min-height: 5rem;
+  flex: 1;
+  padding: 0.55rem 0 0.75rem;
+  line-height: 1.5;
+  resize: none;
+}
+
+.calendar-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+}
+
+.calendar-field svg {
+  color: rgb(255 255 255 / 70%);
+}
+
+.datetime-field {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.datetime-weekday,
+.datetime-separator {
+  color: rgb(255 255 255 / 62%);
+}
+
+.datetime-time {
+  display: flex;
+  align-items: center;
+}
+
+.datetime-part {
+  padding: 0.15rem 0.3rem;
+  border-radius: 0.4rem;
+}
+
+.datetime-field[data-editing] .datetime-part {
+  background: rgb(255 255 255 / 8%);
+}
+
+.datetime-field[data-editing] .datetime-part[data-active] {
+  color: #17241f;
+  background: var(--accent);
+}
+
+/* Sits against the day, as in "Dec 18, 2026", with room for the day's highlight. */
+.datetime-comma {
+  margin-left: -0.4rem;
+}
+
+.datetime-time .datetime-part {
+  padding: 0.15rem 0.2rem;
+}
+
+.datetime-hint {
+  display: flex;
+  position: absolute;
+  top: 0.6rem;
+  right: 1rem;
+  align-items: center;
+  gap: 0.35rem;
+  color: rgb(255 255 255 / 62%);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.datetime-hint svg,
+.datetime-hint strong {
+  color: var(--accent);
+}
+
+.datetime-hint svg + svg,
+.datetime-hint strong {
+  margin-left: 0.4rem;
+}
+
+.add-event-footer {
+  display: flex;
+  margin-top: 1.25rem;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  text-align: center;
+}
+
+.form-note,
+.form-error {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.form-note {
+  color: #c9d5cf;
+}
+
+.form-error {
+  color: #ffd1c7;
+  font-weight: 600;
+}
+
+/* Events added this session have no photo: an accent wash stands in for it. */
+.featured-month-event.is-plain {
+  background: linear-gradient(120deg, rgb(var(--accent-rgb) / 26%), rgb(255 255 255 / 4%) 65%);
+}
+
+.featured-month-event.is-plain .featured-month-shade {
+  display: none;
+}
+
+.agenda-event.is-plain {
+  grid-template-columns: minmax(0, 1fr);
+  background: linear-gradient(120deg, rgb(var(--accent-rgb) / 16%), rgb(255 255 255 / 6%) 60%);
+}
+
+.agenda-event.is-plain .agenda-event-copy {
+  left: 0;
+  padding-left: 1.5rem;
+}
+
+.event-modal-media.is-plain {
+  height: 12rem;
+  background: linear-gradient(120deg, rgb(var(--accent-rgb) / 28%), rgb(11 25 21 / 0%) 70%);
+}
+
+.event-detail-grid.has-link div:last-child {
+  grid-column: 1 / -1;
+}
+
+.event-detail-link {
+  word-break: break-all;
+}
+
+[data-input='keys'] .search-tab:focus,
+[data-input='keys'] .back-pill:focus,
+[data-input='keys'] .search-up:focus,
+[data-input='keys'] .search-clear:focus {
+  box-shadow: var(--focus-ring);
 }
 
 /* The pre-blurred photo behind modals in lite effects mode (ModalBackdrop.tsx). */

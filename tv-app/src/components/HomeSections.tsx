@@ -1,7 +1,6 @@
 import type { LaunchableApp } from '../apps'
-import { featuredLimit } from '../apps'
 import { AppIcon } from './AppIcon'
-import { CloudSunIcon, GridIcon, LocationIcon } from './icons'
+import { CloudSun, LayoutGrid, MapPin } from 'lucide-react'
 
 export function PinnedApps({
   apps,
@@ -14,7 +13,7 @@ export function PinnedApps({
   onLaunch: (app: LaunchableApp) => void
   onMoreApps: () => void
 }) {
-  const featured = apps ? apps.slice(0, featuredLimit) : []
+  const featured = apps ?? []
 
   return (
     <nav
@@ -37,7 +36,7 @@ export function PinnedApps({
           </button>
         ))}
         <button className="app-shortcut" disabled={disabled} type="button" onClick={onMoreApps}>
-          <span className="app-icon app-more" aria-hidden="true"><GridIcon size={22} /></span>
+          <span className="app-icon app-more" aria-hidden="true"><LayoutGrid aria-hidden="true" size={22} /></span>
           <span>More apps</span>
         </button>
       </div>
@@ -50,7 +49,7 @@ export function HeroDetails({ className = '' }: { className?: string }) {
     <div className={`hero-details ${className}`}>
       <h1 id="hero-title">Make room<br />for wonder.</h1>
       <span className="hero-location">
-        <LocationIcon size={22} /> Palo Alto, California
+        <MapPin aria-hidden="true" size={22} /> Palo Alto, California
       </span>
       <p className="hero-description">
         The best moments are closer than you think.<br />
@@ -67,13 +66,13 @@ export function TimePanel({ now, use24Hour }: { now: Date; use24Hour: boolean })
       <time className="clock" dateTime={now.toISOString()}>{formatTime(now, use24Hour)}</time>
       <span className="time-date">{new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric' }).format(now)}</span>
       <div className="time-context">
-        <span><CloudSunIcon size={20} /> 18° &nbsp; Mostly sunny</span>
+        <span><CloudSun aria-hidden="true" size={20} /> 18° &nbsp; Mostly sunny</span>
       </div>
     </aside>
   )
 }
 
-function formatTime(date: Date, use24Hour: boolean) {
+export function formatTime(date: Date, use24Hour: boolean) {
   return new Intl.DateTimeFormat(use24Hour ? 'en-GB' : 'en-US', {
     hour: use24Hour ? '2-digit' : 'numeric',
     minute: '2-digit',

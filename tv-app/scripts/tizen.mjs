@@ -3,7 +3,7 @@
 //
 // Environment overrides:
 //   TIZEN_TOOLS  folder holding `sdb` and `tizen-core/tz` (default: VS Code extension's)
-//   TIZEN_TV     device address as host:port (default: 192.168.0.10:26101)
+//   TIZEN_TV     device address as host:port (default: 192.168.0.22:26101)
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, readdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -12,7 +12,7 @@ import { join, resolve } from 'node:path'
 const tools = process.env.TIZEN_TOOLS ?? join(homedir(), '.tizen-extension-platform/server/sdktools/data/tools')
 const tz = join(tools, 'tizen-core/tz')
 const sdb = join(tools, 'sdb')
-const tv = process.env.TIZEN_TV ?? '192.168.0.10:26101'
+const tv = process.env.TIZEN_TV ?? '192.168.0.22:26101'
 
 const projectDir = resolve('dist/tizen')
 const packagePath = resolve('dist/Roam.wgt')

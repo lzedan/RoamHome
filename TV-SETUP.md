@@ -7,7 +7,7 @@ Personal notes for getting apps onto my retail Samsung TV and starting the next 
 | Item | Value |
 | --- | --- |
 | Model | UN55CU7000DXZA (retail unit) |
-| Address | `192.168.0.10:26101` (sdb over network) |
+| Address | `192.168.0.22:26101` (sdb over network) |
 | Profile | `tv` / `tv-samsung` |
 | Platform version (per `sdb capability`) | 9.0 |
 | CPU / userland | armv7, 32-bit |
@@ -36,7 +36,7 @@ Neither is on `PATH`, so use these variables (or add aliases to `~/.zshrc`).
 1. On the TV, enable **Developer Mode** and enter this Mac's IP as the host PC IP. Reboot the TV if asked.
 2. Connect from the Mac:
    ```sh
-   $SDB connect 192.168.0.10
+   $SDB connect 192.168.0.22
    $SDB devices
    ```
    It should list the TV as `device`.
@@ -56,8 +56,8 @@ From the project folder:
 ```sh
 $TZ build -w .
 $TZ pack -w .
-$TZ install -w . -p Debug/TizenSandbox.wgt -e 192.168.0.10:26101
-$TZ run -w . -e 192.168.0.10:26101
+$TZ install -w . -p Debug/TizenSandbox.wgt -e 192.168.0.22:26101
+$TZ run -w . -e 192.168.0.22:26101
 ```
 
 - `pack` signs with the active signing profile and writes `Debug/<name>.wgt`.

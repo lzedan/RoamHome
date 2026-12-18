@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { pushBackHandler } from '../tv/backStack'
 import { isEditingText, onVisibleResize, visibleHeight } from '../tv/keyboard'
 import { focusElement, getDefaultFocus } from '../tv/spatial'
@@ -16,12 +16,21 @@ export function Modal({
   className = '',
   layerClassName = '',
   labelledBy,
+  label,
+  surfaceStyle,
+  clock,
   onClose,
 }: {
   children: ReactNode
   className?: string
   layerClassName?: string
-  labelledBy: string
+  /** The heading that names the dialog; or `label`, for a dialog without one. */
+  labelledBy?: string
+  label?: string
+  /** Inline styles for the dialog, e.g. a flyout's position next to what opened it. */
+  surfaceStyle?: CSSProperties
+  /** Shown over the overlay, outside the dialog (see FloatingClock). */
+  clock?: ReactNode
   onClose: () => void
 }) {
   const layerRef = useRef<HTMLDivElement>(null)
@@ -35,11 +44,22 @@ export function Modal({
   useEffect(() => pushBackHandler(() => onCloseRef.current()), [])
 
   useEffect(() => {
+    // Opened by something in a modal that closed in the same step (an event picked in
+    // Search): the opener is gone, and that modal has just handed focus back to its own
+    // opener, which is the right place to return to.
+    const current = document.activeElement
+    const returnTo =
+      opener && opener.isConnected
+        ? opener
+        : current instanceof HTMLElement && !layerRef.current?.contains(current)
+          ? current
+          : null
+
     const initial = layerRef.current && getDefaultFocus(layerRef.current)
     if (initial) focusElement(initial)
 
     return () => {
-      if (opener && opener !== document.body && opener.isConnected) opener.focus({ preventScroll: true })
+      if (returnTo && returnTo !== document.body && returnTo.isConnected) returnTo.focus({ preventScroll: true })
     }
   }, [opener])
 
@@ -86,10 +106,12 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={labelledBy}
-        style={keyboardShift ? ({ '--keyboard-shift': `${keyboardShift}px` } as React.CSSProperties) : undefined}
+        aria-label={label}
+        style={keyboardShift ? ({ ...surfaceStyle, '--keyboard-shift': `${keyboardShift}px` } as CSSProperties) : surfaceStyle}
       >
         {children}
       </div>
+      {clock}
     </div>
   )
 }
